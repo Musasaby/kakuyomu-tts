@@ -35,12 +35,9 @@ describe('addDelivery', () => {
     expect(addDelivery('「やあ」。', MODEL, 'female')).toBe(`${C}「やあ」。`);
   });
 
-  it.each([
-    ['「ああ」', '[natural, conversational]'],
-    ['「行くぞ！」', '[slightly emotional, conversational]'],
-    ['「本当？」', '[gentle, curious]'],
-    ['「……怒ってる？」', '[quiet, hesitant]'],
-  ])('男性の声は記号に合わせて調子を変える: %s', (line, tag) => {
-    expect(addDelivery(line, MODEL, 'male')).toBe(tag + line);
+  it('男性の声のセリフは、記号に関係なく同じ調子にする', () => {
+    for (const line of ['「ああ」', '「行くぞ！」', '「……怒ってる？」']) {
+      expect(addDelivery(line, MODEL, 'male')).toBe(`[natural, conversational]${line}`);
+    }
   });
 });

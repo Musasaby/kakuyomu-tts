@@ -2,20 +2,10 @@
 
 const NARRATION = '[calm, measured narration]';
 
-// セリフの記号に合わせて調子を少し変える
-function byMood(line) {
-  if (/[…‥]/.test(line)) return '[quiet, hesitant]';
-  if (/[！!]/.test(line)) return '[slightly emotional, conversational]';
-  if (/[？?]/.test(line)) return '[gentle, curious]';
-  return '[natural, conversational]';
-}
-
-const calm = () => '[calm, conversational]';
-
-// 同梱の声（docs/voices）の読み分け方
+// 同梱の声（docs/voices）ごとの、セリフの読み方
 const LINE_TAGS = new Map([
-  ['male', byMood],
-  ['female', calm],
+  ['male', '[natural, conversational]'],
+  ['female', '[calm, conversational]'],
 ]);
 
 // 閉じかっこが無ければ末尾までをセリフとみなす（長いセリフは途中で区切られることがある）
@@ -38,7 +28,7 @@ export function addDelivery(text, model, voice) {
   for (const { 0: line, index } of text.matchAll(QUOTE)) {
     if (!LINE_START.test(text.slice(0, index))) continue;
     addNarration(index);
-    out += lineTag(line) + line;
+    out += lineTag + line;
     from = index + line.length;
   }
   addNarration(text.length);
