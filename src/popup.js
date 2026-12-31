@@ -6,11 +6,16 @@ import { getSpeakers } from './voicevox.js';
 const $ = (id) => document.getElementById(id);
 const save = (values) => chrome.storage.sync.set(values);
 
+// 最後に始めた接続の結果だけを画面に出す（前の接続が遅れて失敗しても、新しい結果を上書きしない）
+let latestConnection = 0;
+
 async function loadSpeakers(engineUrl, savedSpeaker) {
+  const connection = ++latestConnection;
   const select = $('speaker');
   $('status').textContent = '接続中…';
   try {
     const speakers = await getSpeakers(engineUrl);
+    if (connection !== latestConnection) return;
     select.replaceChildren();
     for (const speaker of speakers) {
       for (const style of speaker.styles) {
@@ -24,6 +29,7 @@ async function loadSpeakers(engineUrl, savedSpeaker) {
     await save({ speaker: Number(select.value) });
     $('status').textContent = `接続しました（${select.options.length} 種類の声）`;
   } catch (error) {
+    if (connection !== latestConnection) return;
     select.disabled = true;
     $('status').textContent = error.message;
   }
