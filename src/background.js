@@ -45,8 +45,9 @@ async function ensureOffscreen() {
   creatingOffscreen ??= chrome.offscreen
     .createDocument({
       url: OFFSCREEN_URL,
-      reasons: ['AUDIO_PLAYBACK'],
-      justification: '小説の本文を音声エンジンで合成した音声を再生するため',
+      // AUDIO_PLAYBACK だけだと、モデルの読み込みなどで無音が 30 秒続いたときに Chrome が閉じてしまう
+      reasons: ['AUDIO_PLAYBACK', 'BLOBS'],
+      justification: '小説の本文を音声エンジンで合成した音声（Blob）を再生するため',
     })
     .finally(() => {
       creatingOffscreen = null;
@@ -157,7 +158,8 @@ async function handlePlayerEvent({ tabId, playId, event, index, message }) {
     return;
   }
   if (!isCurrentPlay(await store.get(), tabId, playId)) return; // 止めた後に届いた古いイベント
-  if (event === 'reading') toTab(tabId, { type: 'reading', index });
+  if (event === 'waiting') toTab(tabId, { type: 'waiting' });
+  else if (event === 'reading') toTab(tabId, { type: 'reading', index });
   else if (event === 'ended') toTab(tabId, { type: 'episodeEnd' });
 }
 

@@ -42,6 +42,7 @@ const player = new Player({
   synthesize: (text) => synthesize(settings, applyDictionary(text, settings.dictionary)),
   play,
   stopAudio,
+  onWaiting: () => emit('waiting'),
   onReading: (index) => emit('reading', { index }),
   onEnded: () => emit('ended'),
   onError: (error) => emit('error', { message: error.message }),

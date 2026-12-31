@@ -110,6 +110,8 @@ content script はページ読み込み時点で「再生中」かを判定す�
 2. content.js: `findStartIndex` で画面最上部の段落を決定し、それ以降の段落テキスト配列を `{type: "play", paragraphs, startIndex}` として background に送る
 3. background: `chrome.storage.session` に再生中タブを保存し、設定を読み込み、段落を読み上げ単位に分けて offscreen に渡す。offscreen が単位ごとに合成→再生し、再生中に次の単位を先に合成しておく。各単位の再生開始時に段落番号が background 経由で `{type: "reading", index}` として content.js に届く
 4. content.js: 該当段落をハイライトし `scrollIntoView({block: "center"})`
+   - 音声ができるのを待つ間は、▶ を押した時点（または再生中に先読みが間に合わず `{type: "waiting"}` が届いた時点）からの経過秒数を表示し、`reading` で消す。エンジンは合成の進み具合を返さないので、割合ではなく秒数にする
+   - offscreen の `reasons` に `BLOBS` も指定する。`AUDIO_PLAYBACK` だけだと無音が 30 秒続いたときに Chrome が閉じ、モデルの読み込みが長いエンジンで読み上げが始まらない
 5. 全段落終了 → background が `{type: "episodeEnd"}` を送る → content.js が `findNextEpisodeUrl` の URL へ `location.href` で遷移
    - 次エピソードが無い（最新話）場合は停止
 6. 遷移先ページで content.js がロード時に background に「このタブは再生中か」を問い合わせ、再生中なら冒頭（startIndex 0）から自動で play を送る
