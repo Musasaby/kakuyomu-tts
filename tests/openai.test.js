@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { escapeTags, getModels, getVoices, synthesize } from '../src/openai.js';
+import { escapeTags, getModels, getVoices, synthesize, voiceLabel } from '../src/openai.js';
 
 const ENGINE = 'http://127.0.0.1:8088';
 
@@ -47,6 +47,12 @@ describe('getModels / getVoices', () => {
   });
 });
 
+describe('voiceLabel', () => {
+  it('同梱の声は日本語の名前、ほかの声は ID のまま', () => {
+    expect(['female', 'male', 'alice'].map(voiceLabel)).toEqual(['女性', '男性', 'alice']);
+  });
+});
+
 describe('escapeTags', () => {
   it('タグと解釈される括弧だけを置き換える', () => {
     expect(escapeTags('［ステータス］を[開く]')).toBe('（ステータス）を（開く）');
@@ -69,5 +75,11 @@ describe('synthesize', () => {
       response_format: 'wav',
     });
     expect(await blob.text()).toBe('RIFF');
+  });
+
+  it('同梱の声では、本文の括弧を置き換えてから読み分けの指示を付ける', async () => {
+    const fetch = stubFetch(async () => new Response('RIFF'));
+    await synthesize(ENGINE, '「［開け］」', 'irodori-tts', 'female');
+    expect(JSON.parse(fetch.mock.calls[0][1].body).input).toBe('[calm, conversational]「（開け）」');
   });
 });

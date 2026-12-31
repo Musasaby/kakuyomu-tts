@@ -38,9 +38,16 @@ VOICEVOXを起動してから、カクヨムで読みたい話のページを開
 たとえば[Irodori-TTS](https://github.com/Aratako/Irodori-TTS)は、[Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)で使えます。
 
 1. Irodori-TTS-ServerのREADMEに従ってインストールしてください。
-2. 読み手の声のファイルをダウンロードし、Irodori-TTS-Serverの`voices`フォルダに置いてください。[女性の声](docs/voices/narrator-female.mp3)と[男性の声](docs/voices/narrator-male.mp3)があります（リンク先のダウンロードボタンで保存できます）。
+2. 読み手の声のファイルをダウンロードし、Irodori-TTS-Serverの`voices`フォルダに置いてください。下の表の2つがあります（リンク先のダウンロードボタンで保存できます）。
 3. `uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088`で起動してください。
-4. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、`narrator-female`か`narrator-male`を選んでください。
+4. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、「女性」か「男性」を選んでください。
+
+| 声 | ファイル | 特徴 |
+|---|---|---|
+| 女性 | [female.mp3](docs/voices/female.mp3) | 低めで少しハスキーな声。セリフは落ち着いた会話の調子で読む |
+| 男性 | [male.mp3](docs/voices/male.mp3) | 落ち着いた声。セリフは「！」「？」「…」に合わせて調子を少し変える |
+
+この2つの声では、拡張が本文に話し方の指示を付けて、地の文とセリフを読み分けます。声の名前で見分けているので、ファイル名は変えないでください。
 
 この2つの声は、Irodori-TTSに声の特徴を文章で指定して作ったもので、実在の人の録音ではありません。
 

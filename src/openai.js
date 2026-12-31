@@ -1,4 +1,5 @@
 // OpenAI 互換の音声合成 API（POST /v1/audio/speech）のクライアント
+import { addDelivery } from './delivery.js';
 import { request } from './http.js';
 
 // 最初の合成でモデルを読み込むエンジンがあるので長めに待つ
@@ -27,6 +28,14 @@ export async function getVoices(engineUrl) {
   return toIds(body?.data ?? body?.voices);
 }
 
+// 同梱の声（docs/voices）は、設定画面に日本語の名前で出す
+const VOICE_LABELS = new Map([
+  ['female', '女性'],
+  ['male', '男性'],
+]);
+
+export const voiceLabel = (id) => VOICE_LABELS.get(id) ?? id;
+
 // [...] や <...> を演技指示のタグとして解釈し、読まないエンジンがある（Irodori-TTS など）。
 // 本文の「［ステータス］」などが読み飛ばされないよう置き換える
 export function escapeTags(text) {
@@ -38,7 +47,7 @@ export async function synthesize(engineUrl, text, model, voice) {
   const res = await request(`${engineUrl}/v1/audio/speech`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, voice, input: escapeTags(text), response_format: 'wav' }),
+    body: JSON.stringify({ model, voice, input: addDelivery(escapeTags(text), model, voice), response_format: 'wav' }),
     timeoutMs: SYNTHESIS_TIMEOUT_MS,
   });
   return res.blob();

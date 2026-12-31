@@ -1,6 +1,6 @@
 import { localJapaneseVoices } from './browser-voice.js';
 import { parseDictionary } from './dictionary.js';
-import { getModels, getVoices } from './openai.js';
+import { getModels, getVoices, voiceLabel } from './openai.js';
 import { DEFAULTS, defaultSpeakerId, normalizeEngineUrl } from './settings.js';
 import { getSpeakers } from './voicevox.js';
 
@@ -24,7 +24,7 @@ async function loadOpenaiVoices(engineUrl, saved) {
   const [models, voices] = await Promise.all([getModels(engineUrl), getVoices(engineUrl)]);
   $('openaiModel').placeholder = models[0] ?? '';
   $('openaiModels').replaceChildren(...models.map((id) => new Option(id, id)));
-  return { options: voices.map((id) => new Option(id, id)), voice: saved ?? voices[0] };
+  return { options: voices.map((id) => new Option(voiceLabel(id), id)), voice: saved ?? voices[0] };
 }
 
 async function loadVoices(settings) {
