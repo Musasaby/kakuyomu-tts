@@ -1,5 +1,5 @@
 // 読み上げ単位を「合成 → 再生」の順に処理する。再生中に次の単位を先に合成しておく。
-// 合成・再生の手段は注入する（VOICEVOX 用と chrome.tts 用で共通に使う）。
+// 合成・再生の手段は注入する（音声エンジン用と chrome.tts 用で共通に使う）。
 export const PLAYBACK_FAILED = '音声を再生できませんでした';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -13,7 +13,7 @@
 
 - GitHub で公開する前提で作る（詳細は「公開に向けた方針」）
 - 想定利用環境: PC の Chrome（作業中に流し聴きする用途）。作者の環境は Mac だが、OS 固有の処理は入れない
-- 音声エンジン: VOICEVOX 互換エンジン。既定は VOICEVOX（`http://127.0.0.1:50021`）、URL は設定で変更可能（AivisSpeech `http://127.0.0.1:10101` など同じ API のエンジンも使えるように）
+- 音声エンジン: VOICEVOX 互換エンジン。既定は VOICEVOX（`http://127.0.0.1:50021`）、URL は設定で変更可能（AivisSpeech `http://127.0.0.1:10101` など同じ API のエンジンも使えるように）。手元で動く OpenAI 互換 API のエンジンも選べる（下記「OpenAI 互換 API」）
 - 開始位置: ▶ を押した時点で画面最上部に表示されている段落から。遷移後のエピソードは冒頭から
 - 読み位置は拡張側で保持しない。既読管理はカクヨム本体に任せる（実際にタブを遷移させるので、ログイン中ならカクヨム側の既読が更新される）
 - 誤読対策: 拡張独自の「読み方の辞書」（全体 + 作品ごと）で対応する（2026-10-01 追加。下記「読み方の辞書」）。VOICEVOX アプリの「読み方＆アクセント辞書」も併用できる
@@ -21,19 +21,28 @@
 ## スコープ外（YAGNI）
 
 - 読み位置の保存・再開
-- VOICEVOX 互換エンジンとブラウザ音声以外の音声エンジン（クラウド TTS など）
+- クラウド TTS など、本文を外部に送る音声エンジン
+- VOICEVOX 互換と OpenAI 互換以外の、エンジン独自の API
 - 再生途中で VOICEVOX が落ちたときのブラウザ音声への切り替え（開始時のみ判定し、途中で落ちたらエラー停止）
 - iPhone 等モバイル対応
 - UI の多言語化（カクヨム利用者向けなので日本語のみ）
 
 ## フォールバック（VOICEVOX が無い・起動していない場合）
 
-- ▶ を押した時点で音声エンジンに接続できなければ、Chrome の `chrome.tts` API（OS の音声。Mac なら Kyoko など）で読み上げる。ページに「VOICEVOX に接続できないため、ブラウザの音声で読み上げます」と一度表示する
+- ▶ を押した時点で音声エンジンに接続できなければ、Chrome の `chrome.tts` API（OS の音声。Mac なら Kyoko など）で読み上げる。ページに「音声エンジンに接続できないため、ブラウザの音声で読み上げます」と一度表示する
 - 使う声は日本語（`lang` が `ja` で始まる）かつ `remote: false` のものに限る。Chrome の「Google 日本語」などのネットワーク音声は本文を外部に送るため使わない（プライバシー方針を守るため）
 - 日本語のローカル音声が一つも無ければ、従来どおり接続エラーを表示して止まる
-- 設定画面で「VOICEVOX が使えないときの声」を選べる（既定は Kyoko / Microsoft Haruka などの標準的な日本語音声。無ければ最初の日本語ローカル音声）。速度は VOICEVOX と共通の値を `rate` として使う
+- 設定画面で「音声エンジンが使えないときの声」を選べる（既定は Kyoko / Microsoft Haruka などの標準的な日本語音声。無ければ最初の日本語ローカル音声）。速度は VOICEVOX と共通の値を `rate` として使う
 - ブラウザ音声の再生は background（service worker）で `player.js` を動かして行う。合成関数は文字列をそのまま返し、再生関数が `chrome.tts.speak` を呼んで `end` / `interrupted` / `cancelled` / `error` イベントで完了とする。`permissions` に `"tts"` を追加する
 - 1 単位の読み上げ中に service worker が止まらないこと（読み上げ単位は最大 120 文字）を手動 E2E で確認する
+
+## OpenAI 互換 API
+
+- 対象: 手元で動き、`POST /v1/audio/speech` で WAV を返すエンジン（例: Irodori-TTS-Server）。接続先は VOICEVOX と同じく `127.0.0.1` / `localhost` に限るので、本文は外部に送られない。API キーは扱わない
+- 種類は設定で選ぶ（既定は VOICEVOX）。URL と声はエンジンの種類ごとに保存し、切り替えても残す
+- モデルは `/v1/models`、声は `/v1/audio/voices` から取得する。声の一覧は OpenAI の仕様に無く、エンジンごとに形が違うので `{data: [...]}` と `{voices: [...]}` の両方を読む。取得できなければ手入力にする
+- 速度: エンジンに渡さず、等速で合成して `Audio` の `playbackRate` で変える（音程は保たれる）。エンジンの `speed` は効き方がまちまちで、Irodori-TTS では無音だけが縮んで話す速さがほとんど変わらないことがあったため
+- 本文の `[ ]`・`< >`（全角も）は置き換えてから渡す。演技指示のタグとして解釈し、読み飛ばすエンジンがあるため
 
 ## 読み方の辞書
 
@@ -82,8 +91,11 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 | `src/text.js` | 段落を読み上げ単位に分割（長い段落を文で区切る、記号だけの段落を除く） |
 | `src/player.js` | 読み上げ単位を順に「合成→再生」し、次の単位を先読みするキュー（合成・再生関数を注入してテスト可能にする） |
 | `src/settings.js` | 設定の既定値、エンジン URL の正規化 |
+| `src/engine.js` | 音声エンジンの種類による違いを吸収する（接続確認、合成、再生速度） |
+| `src/http.js` | 音声エンジンへの通信とエラー（共通） |
+| `src/openai.js` | OpenAI 互換 API クライアント（`getModels`, `getVoices`, `synthesize`） |
 | `src/voicevox.js` | VOICEVOX API クライアント（`getSpeakers`, `synthesize(text, speaker, speed)`） |
-| `src/offscreen.html` / `offscreen.js` | `player.js` を動かす。VOICEVOX で合成した WAV を `Audio` で再生し、読み上げ位置・終了・エラーを background に通知 |
+| `src/offscreen.html` / `offscreen.js` | `player.js` を動かす。音声エンジンで合成した WAV を `Audio` で再生し、読み上げ位置・終了・エラーを background に通知 |
 | `src/controls.js` | ページ右下の ▶/■ ボタンとメッセージ表示（Shadow DOM でカクヨムの CSS と隔離） |
 | `src/popup.html` / `popup.js` | 話者選択（`/speakers` から取得）、速度（`speedScale`）設定、エンジン URL 設定と接続テスト |
 
@@ -106,14 +118,14 @@ content script はページ読み込み時点で「再生中」かを判定す�
 
 ## 保存データ
 
-- `chrome.storage.sync`: `{engineUrl: string, speaker: number | null, speed: number, paragraphPause: number, browserVoice: string | null}`（初期値: engineUrl = `http://127.0.0.1:50021`、speaker = null（エンジンの先頭話者のスタイル ID を使う）、speed = 1.0、paragraphPause = 1.0（段落が変わるところで空ける無音の秒数。同じ段落を分割した部分の間には空けない）、browserVoice = null（標準的な日本語ローカル音声を自動で選ぶ））
+- `chrome.storage.sync`: `{engineType: 'voicevox' | 'openai', engineUrl: string, speaker: number | null, openaiUrl: string, openaiModel: string | null, openaiVoice: string | null, speed: number, paragraphPause: number, browserVoice: string | null}`（初期値: engineType = 'voicevox'、engineUrl = `http://127.0.0.1:50021`、openaiUrl = `http://127.0.0.1:8088`、openaiModel / openaiVoice = null（一覧の先頭を使う）、speaker = null（エンジンの先頭話者のスタイル ID を使う）、speed = 1.0、paragraphPause = 1.0（段落が変わるところで空ける無音の秒数。同じ段落を分割した部分の間には空けない）、browserVoice = null（標準的な日本語ローカル音声を自動で選ぶ））
 - `chrome.storage.session`: `{playback: {playingTabId: number | null, playId: number, advance: {path: string, at: number} | null}}`（ブラウザ終了で消える）。読み書きは background 内で直列化する
   - `playId`: ▶ のたびに増える再生の世代番号。止めた後に届く古いイベントや、準備中に止められた再生を捨てるのに使う
   - `advance`: 自動遷移の予定（遷移先のパスと時刻）。遷移先から 60 秒以内に同じパスで問い合わせが来たときだけ再開する
 
 ## エラー処理
 
-- 開始時に音声エンジンに接続できない: ブラウザ音声へフォールバック（上記）。日本語ローカル音声も無ければ停止し「VOICEVOX（音声エンジン）に接続できません。起動しているか、設定の URL を確認してください」を表示
+- 開始時に音声エンジンに接続できない: ブラウザ音声へフォールバック（上記）。日本語ローカル音声も無ければ停止し「音声エンジンに接続できません。起動しているか、設定の URL を確認してください」を表示
 - 再生途中で音声エンジンに接続できなくなった: 停止して同じメッセージを表示
 - 本文コンテナが見つからない: ▶ ボタンを出さない
 - 1段落の合成または再生に失敗: 再生停止してエラー表示（スキップはしない。原因が見えなくなるため。無音のまま次話へ進み続けるのも防ぐ）
