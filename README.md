@@ -37,9 +37,14 @@ VOICEVOXを起動してから、カクヨムで読みたい話のページを開
 
 たとえば[Irodori-TTS](https://github.com/Aratako/Irodori-TTS)は、[Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)で使えます。
 
-1. Irodori-TTS-ServerのREADMEに従ってインストールし、`voices`フォルダに読み手の声の音声ファイルを置いてください。声の`none`は文ごとに声が変わることがあるため、朗読には向きません。
-2. `uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088`で起動してください。
-3. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、声を選んでください。
+1. Irodori-TTS-ServerのREADMEに従ってインストールしてください。
+2. 読み手の声のファイルをダウンロードし、Irodori-TTS-Serverの`voices`フォルダに置いてください。[女性の声](docs/voices/narrator-female.mp3)と[男性の声](docs/voices/narrator-male.mp3)があります（リンク先のダウンロードボタンで保存できます）。
+3. `uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088`で起動してください。
+4. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、`narrator-female`か`narrator-male`を選んでください。
+
+この2つの声は、Irodori-TTSに声の特徴を文章で指定して作ったもので、実在の人の録音ではありません。
+
+別の声で読ませたいときは、1人の声だけが入った30秒ほどの音声ファイル（WAVかMP3）を同じフォルダに置いてください。ファイル名が声の名前になります。[公式デモ](https://huggingface.co/spaces/Aratako/Irodori-TTS-v5-Small-Demo)の「Speaker」で「Voice caption (voice design)」を選べば、好みの声を文章で指定して作れます。他人の声は、本人の許可なく使わないでください。声の一覧にある`none`は、文ごとに声が変わることがあるため朗読には向きません。
 
 ## 設定
 
