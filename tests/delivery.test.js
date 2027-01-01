@@ -19,7 +19,12 @@ describe('addDelivery', () => {
     expect(addDelivery('「やあ」と彼は言った。「元気？」', MODEL, 'female')).toBe(
       `${C}「やあ」${N}と彼は言った。${C}「元気？」`,
     );
-    expect(addDelivery('『聞こえるか』', MODEL, 'female')).toBe(`${C}『聞こえるか』`);
+  });
+
+  it('全体が 1 つのセリフなら、外側のかぎかっこを外す', () => {
+    expect(addDelivery('「やめて」', MODEL, 'female')).toBe(`${C}やめて`);
+    expect(addDelivery('『聞こえるか』', MODEL, 'female')).toBe(`${C}聞こえるか`);
+    expect(addDelivery('「やめて」「いや」', MODEL, 'female')).toBe(`${C}「やめて」${C}「いや」`);
   });
 
   it('文の途中の「」は地の文のまま', () => {
@@ -27,7 +32,7 @@ describe('addDelivery', () => {
   });
 
   it('入れ子の『』や、閉じていないセリフも一続きで扱う', () => {
-    expect(addDelivery('「あの『剣』を取れ」', MODEL, 'female')).toBe(`${C}「あの『剣』を取れ」`);
+    expect(addDelivery('「あの『剣』を取れ」', MODEL, 'female')).toBe(`${C}あの『剣』を取れ`);
     expect(addDelivery('「長い話だ。', MODEL, 'female')).toBe(`${C}「長い話だ。`);
   });
 
@@ -36,8 +41,8 @@ describe('addDelivery', () => {
   });
 
   it('男性の声のセリフは、記号に関係なく同じ調子にする', () => {
-    for (const line of ['「ああ」', '「行くぞ！」', '「……怒ってる？」']) {
-      expect(addDelivery(line, MODEL, 'male')).toBe(`[natural, conversational]${line}`);
+    for (const line of ['ああ', '行くぞ！', '……怒ってる？']) {
+      expect(addDelivery(`「${line}」`, MODEL, 'male')).toBe(`[natural, conversational]${line}`);
     }
   });
 });
