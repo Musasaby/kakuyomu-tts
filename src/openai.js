@@ -22,6 +22,11 @@ export async function getModels(engineUrl) {
   return toIds((await getList(`${engineUrl}/v1/models`))?.data);
 }
 
+// 使うモデル。保存していたモデルがエンジンの一覧に無ければ先頭にする（一覧の無いエンジンでは確かめられないのでそのまま使う）
+export function pickModel(models, saved) {
+  return saved && (models.length === 0 || models.includes(saved)) ? saved : models[0];
+}
+
 // 声の一覧は OpenAI の仕様に無く、エンジンごとに形が違う（{data: [...]} / {voices: [...]}）
 export async function getVoices(engineUrl) {
   const body = await getList(`${engineUrl}/v1/audio/voices`);

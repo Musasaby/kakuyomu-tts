@@ -1,6 +1,6 @@
 import { localJapaneseVoices } from './browser-voice.js';
 import { parseDictionary } from './dictionary.js';
-import { getModels, getVoices, voiceLabel } from './openai.js';
+import { getModels, getVoices, pickModel, voiceLabel } from './openai.js';
 import { DEFAULTS, defaultSpeakerId, normalizeEngineUrl } from './settings.js';
 import { getSpeakers } from './voicevox.js';
 
@@ -22,9 +22,18 @@ async function loadSpeakers(engineUrl, saved) {
 
 async function loadOpenaiVoices(engineUrl, saved) {
   const [models, voices] = await Promise.all([getModels(engineUrl), getVoices(engineUrl)]);
-  $('openaiModel').placeholder = models[0] ?? '';
+  return { models, options: voices.map((id) => new Option(voiceLabel(id), id)), voice: saved ?? voices[0] };
+}
+
+async function showModels(models, saved) {
+  const input = $('openaiModel');
+  input.placeholder = models[0] ?? '';
   $('openaiModels').replaceChildren(...models.map((id) => new Option(id, id)));
-  return { options: voices.map((id) => new Option(voiceLabel(id), id)), voice: saved ?? voices[0] };
+  // 保存していたモデルがこのエンジンに無ければ空欄（先頭のモデル）に戻す。接続中に入力し直していたら触らない
+  if (saved && pickModel(models, saved) !== saved && input.value === saved) {
+    input.value = '';
+    await save({ openaiModel: null });
+  }
 }
 
 async function loadVoices(settings) {
@@ -40,9 +49,11 @@ async function loadVoices(settings) {
   $('openaiVoice').hidden = true;
   $('status').textContent = '接続中…';
   try {
-    const { options, voice } = isOpenai
+    const { models, options, voice } = isOpenai
       ? await loadOpenaiVoices(settings.openaiUrl, settings.openaiVoice)
       : await loadSpeakers(settings.engineUrl, settings.speaker);
+    if (connection !== latestConnection) return;
+    if (isOpenai) await showModels(models, settings.openaiModel);
     if (connection !== latestConnection) return;
     if (isOpenai && options.length === 0) {
       select.hidden = true;

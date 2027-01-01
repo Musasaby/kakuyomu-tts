@@ -41,6 +41,16 @@ describe('connect', () => {
     });
   });
 
+  it('OpenAI 互換: 保存したモデルが一覧にあれば、それを使う', async () => {
+    stubEngine({ '/v1/models': { data: [{ id: 'm' }, { id: 'm2' }] } });
+    await expect(connect({ ...OPENAI, openaiModel: 'm2', openaiVoice: 'a' })).resolves.toMatchObject({ model: 'm2' });
+  });
+
+  it('OpenAI 互換: 保存したモデルがエンジンから無くなっていたら、一覧の先頭を使う', async () => {
+    stubEngine({ '/v1/models': { data: [{ id: 'm' }] } });
+    await expect(connect({ ...OPENAI, openaiModel: 'gone', openaiVoice: 'a' })).resolves.toMatchObject({ model: 'm' });
+  });
+
   it('OpenAI 互換: 一覧の API が無くても、設定してあれば使える', async () => {
     stubEngine({});
     await expect(connect({ ...OPENAI, openaiModel: 'm2', openaiVoice: 'c' })).resolves.toMatchObject({

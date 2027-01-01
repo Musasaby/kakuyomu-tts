@@ -18,8 +18,7 @@ export async function connect(settings) {
     return { type, engineUrl, voice: voice ?? defaultSpeakerId(speakers) };
   }
   const engineUrl = settings.openaiUrl;
-  const models = await openai.getModels(engineUrl);
-  const model = settings.openaiModel ?? models[0];
+  const model = openai.pickModel(await openai.getModels(engineUrl), settings.openaiModel);
   voice ??= (await openai.getVoices(engineUrl))[0];
   if (!model || !voice) throw new Error('設定画面でモデルと声を指定してください');
   return { type, engineUrl, model, voice };
