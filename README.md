@@ -37,10 +37,10 @@ VOICEVOXを起動してから、カクヨムで読みたい話のページを開
 
 たとえば[Irodori-TTS](https://github.com/Aratako/Irodori-TTS)は、[Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)で使えます。
 
-1. Irodori-TTS-ServerのREADMEに従ってインストールしてください。
-2. 読み手の声のファイルをダウンロードし、Irodori-TTS-Serverの`voices`フォルダに置いてください。下の表の2つがあります（リンク先のダウンロードボタンで保存できます）。
-3. `uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088`で起動してください。
-4. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、「女性」か「男性」を選んでください。
+1. Irodori-TTS-ServerをREADMEに従ってインストールし、`.env`の`IRODORI_PRELOAD`を`true`に変えてください。
+2. 下の表の声のファイルをダウンロードし、`voices`フォルダに置いてください。
+3. `uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088`で起動し、「Application startup complete.」と出るまで待ってください。初回は約5GBのモデルをダウンロードします。
+4. 設定画面でURLを`http://127.0.0.1:8088`にして接続し、声を選んでください。
 
 | 声 | ファイル | 特徴 |
 |---|---|---|
