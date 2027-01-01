@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Player } from '../src/player.js';
+import { MAX_CHARS } from '../src/text.js';
 
 // 再生を手動で終わらせられるフェイク
 function createHarness({ failOn } = {}) {
@@ -214,6 +215,128 @@ describe('Player', () => {
     await vi.waitFor(() => expect(played).toEqual(['a', 'new-b', 'c']));
     finishCurrent();
     await done;
+  });
+
+  // 合成を手動で終わらせられるフェイク。再生は finish で終わらせる
+  function createManualSynthesis() {
+    const started = [];
+    const played = [];
+    const jobs = new Map();
+    let finishCurrent = null;
+    const onWaiting = vi.fn();
+    const onError = vi.fn();
+    const player = new Player({
+      synthesize: (text) =>
+        new Promise((resolve, reject) => {
+          started.push(text);
+          jobs.set(text, { resolve: () => resolve(text), reject });
+        }),
+      play: (audio) =>
+        new Promise((resolve) => {
+          played.push(audio);
+          finishCurrent = resolve;
+        }),
+      stopAudio: () => finishCurrent?.(),
+      onWaiting,
+      onReading: () => {},
+      onEnded: () => {},
+      onError,
+    });
+    const flush = () => new Promise((resolve) => setTimeout(resolve));
+    const synthesized = async (text) => {
+      jobs.get(text).resolve();
+      await flush();
+    };
+    const failed = async (text) => {
+      jobs.get(text).reject(new Error('合成失敗'));
+      await flush();
+    };
+    const finish = async () => {
+      finishCurrent();
+      await flush();
+    };
+    return { player, started, played, onWaiting, onError, synthesized, failed, finish };
+  }
+
+  const long = (char) => char.repeat(MAX_CHARS);
+  const toUnits = (texts) => texts.map((text, index) => ({ index, text }));
+
+  it('次が短い文なら、その次の長い文まで再生中に先読みし、短い文の後で待たせない', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits([long('a'), 'b', long('c')]));
+    await h.synthesized(long('a'));
+    await h.synthesized('b');
+    expect(h.played).toEqual([long('a')]);
+    expect(h.started).toEqual([long('a'), 'b', long('c')]);
+    await h.synthesized(long('c'));
+    await h.finish();
+    await h.finish();
+    expect(h.played).toEqual([long('a'), 'b', long('c')]);
+    expect(h.onWaiting).toHaveBeenCalledTimes(1); // 最初の 1 回だけ
+  });
+
+  it('合成は 1 つずつ行い、十分な長さを先読みしたら止める', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits(['a', 'b', long('c'), 'd']));
+    await h.synthesized('a');
+    expect(h.started).toEqual(['a', 'b']);
+    await h.synthesized('b');
+    await h.synthesized(long('c'));
+    expect(h.started).toEqual(['a', 'b', long('c')]);
+    await h.finish(); // b の再生中は、まだ c が先にある
+    expect(h.started).not.toContain('d');
+    await h.finish();
+    expect(h.started).toContain('d');
+  });
+
+  it('stop したら続きの先読みをしない', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits(['a', 'b', 'c']));
+    await h.synthesized('a');
+    h.player.stop();
+    await h.synthesized('b');
+    expect(h.started).toEqual(['a', 'b']);
+  });
+
+  it('先の文の合成に失敗しても、その手前までは読んでからエラーにする', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits(['a', 'b', 'c', 'd']));
+    await h.synthesized('a');
+    await h.synthesized('b');
+    await h.failed('c');
+    expect(h.onError).not.toHaveBeenCalled();
+    await h.finish();
+    expect(h.played).toEqual(['a', 'b']);
+    await h.finish();
+    expect(h.onError).toHaveBeenCalledTimes(1);
+    expect(h.started).not.toContain('d');
+  });
+
+  it('refresh すると、先読み済みの文をすべて作り直す', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits(['a', 'b', 'c', 'd']));
+    await h.synthesized('a');
+    await h.synthesized('b');
+    h.player.refresh();
+    await h.synthesized('c');
+    expect(h.started).toEqual(['a', 'b', 'c']); // どうせ作り直すので、古い先読みは続けない
+    await h.finish();
+    await h.synthesized('b');
+    await h.synthesized('c');
+    expect(h.started).toEqual(['a', 'b', 'c', 'b', 'c', 'd']);
+    expect(h.played).toEqual(['a', 'b']);
+  });
+
+  it('refresh の時点で合成中だった古い先読みは、作り直した後に続きを合成しない', async () => {
+    const h = createManualSynthesis();
+    h.player.start(toUnits(['a', 'b', 'c', 'd']));
+    await h.synthesized('a');
+    await h.synthesized('b');
+    const finishOldC = () => h.synthesized('c');
+    h.player.refresh();
+    await h.finish(); // c の合成中に b から作り直す
+    await finishOldC();
+    expect(h.started).toEqual(['a', 'b', 'c', 'b']);
   });
 
   it('単位が空ならすぐ ended', async () => {
