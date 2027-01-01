@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, playbackRate, savedVoice, synthesize } from '../src/engine.js';
+import { connect, playbackRate, sameSpeed, savedVoice, synthesize } from '../src/engine.js';
 import { DEFAULTS } from '../src/settings.js';
 
 const OPENAI = { ...DEFAULTS, engineType: 'openai' };
@@ -88,5 +88,23 @@ describe('savedVoice', () => {
     const settings = { speaker: 3, openaiVoice: 'a' };
     expect(savedVoice('voicevox', settings)).toBe(3);
     expect(savedVoice('openai', settings)).toBe('a');
+  });
+});
+
+describe('sameSpeed', () => {
+  const base = { type: 'openai', engineUrl: 'http://127.0.0.1:8088', model: 'm', voice: 'v', speed: 1 };
+
+  it.each([
+    ['type', 'voicevox'],
+    ['engineUrl', 'http://127.0.0.1:9000'],
+    ['model', 'm2'],
+    ['voice', 'v2'],
+    ['speed', 1.5],
+  ])('%s が変わったら false', (key, value) => {
+    expect(sameSpeed(base, { ...base, [key]: value })).toBe(false);
+  });
+
+  it('辞書や段落の間だけが変わっても true', () => {
+    expect(sameSpeed(base, { ...base, dictionary: [['a', 'b']], paragraphPause: 2 })).toBe(true);
   });
 });

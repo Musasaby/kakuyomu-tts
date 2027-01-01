@@ -12,6 +12,7 @@ export class Player {
     Object.assign(this, { synthesize, play, stopAudio, onWaiting, onReading, onEnded, onError, sleep, now });
     this.session = 0;
     this.meter = new PrefetchMeter(); // 次の話でも実測を引き継ぐ
+    this.meterStale = false;
   }
 
   // paragraphPauseMs: 段落が変わるところで空ける無音の長さ（同じ段落を分割した部分の間には空けない）
@@ -23,7 +24,7 @@ export class Player {
     const isCurrent = () => session === this.session;
     // 先読みは 1 つずつ順に合成する（同時に頼むと、次に読む文の合成まで遅くなる）
     const prefetchFrom = (start) => {
-      const queue = { items: [], nextIndex: start, busy: false, discarded: false };
+      const queue = { items: [], start, nextIndex: start, busy: false, discarded: false };
       fill(queue);
       return queue;
     };
@@ -40,8 +41,10 @@ export class Player {
         () => {
           item.settled = true;
           queue.busy = false;
-          // 最初の合成はモデルの読み込みを含むことがあるので、実測に入れない
-          if (unitIndex > 0) this.meter.recordSynthesis(text.length, this.now() - startedAt);
+          // 開始や作り直しの直後の合成はモデルや声の読み込みを含むことがあり、
+          // 捨てた合成は新しい合成と重なって遅くなるので、実測に入れない
+          const measurable = unitIndex !== queue.start && !queue.discarded && isCurrent();
+          if (measurable) this.meter.recordSynthesis(text.length, this.now() - startedAt);
           fill(queue);
         },
         () => {
@@ -52,6 +55,10 @@ export class Player {
 
     let queue = prefetchFrom(0);
     for (let i = 0; i < units.length; i++) {
+      if (this.meterStale) {
+        this.meterStale = false;
+        this.meter = new PrefetchMeter();
+      }
       // 再生中に声や速度が変わったら、先読みしておいた音声は古いので作り直す
       if (this.prefetchStale) {
         this.prefetchStale = false;
@@ -97,6 +104,11 @@ export class Player {
   // 声や速度が変わったときに呼ぶ。次の単位から新しい設定で合成し直す
   refresh() {
     this.prefetchStale = true;
+  }
+
+  // 合成や再生の速さが変わる設定を変えたときに呼ぶ。次の単位から（停止中なら次の start から）測り直す
+  remeasure() {
+    this.meterStale = true;
   }
 
   stop() {

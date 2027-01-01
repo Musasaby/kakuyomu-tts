@@ -29,6 +29,11 @@ export function synthesize({ type, engineUrl, model, voice, speed }, text) {
   return voicevox.synthesize(engineUrl, text, voice, speed);
 }
 
+// 合成と再生にかかる時間が変わらない設定か（先読みの計測を引き継いでよいか）
+export function sameSpeed(a, b) {
+  return ['type', 'engineUrl', 'model', 'voice', 'speed'].every((key) => a[key] === b[key]);
+}
+
 // 合成した音声を再生する速さ。VOICEVOX 互換エンジンは合成時に速度を反映している
 export function playbackRate({ type, speed }) {
   return type === 'openai' ? speed : 1;

@@ -393,6 +393,65 @@ describe('Player', () => {
     expect(h.started).toEqual(['a', 'b', 'c', 'b']);
   });
 
+  describe('計測', () => {
+    const ms = (samples) => samples.map((sample) => sample.ms);
+
+    it('作り直した直後の最初の合成と、捨てた合成は計測しない', async () => {
+      const h = createManualSynthesis();
+      h.player.start(toUnits(['a', 'b', 'c', 'd']));
+      await h.synthesized('a', 1000); // 最初の合成
+      await h.synthesized('b', 10);
+      const finishOldC = () => h.synthesized('c', 2000);
+      h.player.refresh();
+      await h.finish();
+      await finishOldC(); // 捨てた合成
+      await h.synthesized('b', 3000); // 作り直した直後
+      await h.synthesized('c', 20);
+      expect(ms(h.player.meter.synthesis)).toEqual([10, 20]);
+    });
+
+    it('止めた後に終わった合成は計測しない', async () => {
+      const h = createManualSynthesis();
+      h.player.start(toUnits(['a', 'b', 'c']));
+      await h.synthesized('a');
+      h.player.stop();
+      await h.synthesized('b', 10);
+      expect(h.player.meter.synthesis).toEqual([]);
+    });
+
+    it('remeasure すると、今の文を読み終えてから測り直す', async () => {
+      const h = createManualSynthesis();
+      h.player.start(toUnits(['a', 'b', 'c']));
+      await h.synthesized('a');
+      await h.synthesized('b', 10);
+      await h.synthesized('c', 10);
+      h.player.remeasure();
+      await h.finish(500); // 変更前から読んでいた文
+      expect(h.player.meter.synthesis).toEqual([]);
+      expect(h.player.meter.playback).toEqual([]);
+      await h.finish(700);
+      expect(ms(h.player.meter.playback)).toEqual([700]);
+    });
+
+    it('次の start には計測を引き継ぎ、remeasure していれば測り直す', async () => {
+      const h = createManualSynthesis();
+      const playOnce = async () => {
+        h.player.start(toUnits(['a', 'b']));
+        await h.synthesized('a');
+        await h.synthesized('b', 10);
+        await h.finish(500);
+        await h.finish(500);
+      };
+      await playOnce();
+      await playOnce();
+      expect(h.player.meter.synthesis).toHaveLength(2);
+      h.player.remeasure();
+      await playOnce();
+      expect(h.player.meter.synthesis).toHaveLength(1);
+      expect(h.player.meter.playback).toHaveLength(2);
+    });
+  });
+
   it('単位が空ならすぐ ended', async () => {
     const { player, log } = createHarness();
     await player.start([]);
