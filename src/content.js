@@ -1,6 +1,7 @@
 import { createControls } from './controls.js';
 import { createSender } from './messenger.js';
 import {
+  episodeEndAction,
   extractParagraphs,
   findEpisodeBody,
   findIndexAt,
@@ -143,16 +144,16 @@ function stop() {
   showStopped();
 }
 
-async function goNext() {
+async function finishEpisode(autoAdvance) {
   lastIndex = null; // 最後まで読み終えたので、止めた段落は無い
-  const next = findNextEpisodeUrl(document);
-  if (!next) {
+  const { url, message } = episodeEndAction(findNextEpisodeUrl(document), autoAdvance);
+  if (!url) {
     stop();
-    controls.showMessage('最新話まで読み終えました');
+    if (message) controls.showMessage(message);
     return;
   }
-  if (!(await send({ type: 'advance', url: next }))) return;
-  location.href = next;
+  if (!(await send({ type: 'advance', url }))) return;
+  location.href = url;
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -170,7 +171,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       highlight(msg.index);
       break;
     case 'episodeEnd':
-      goNext();
+      finishEpisode(msg.autoAdvance);
       break;
     case 'notice':
       controls.showMessage(msg.message);

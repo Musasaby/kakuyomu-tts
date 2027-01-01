@@ -157,10 +157,12 @@ async function handlePlayerEvent({ tabId, playId, event, index, message }) {
     if (result.current) toTab(tabId, { type: 'error', message });
     return;
   }
+  // 読み上げ中に切り替えた設定も効くよう、読み終えた時点で確認する
+  const autoAdvance = event === 'ended' && (await chrome.storage.sync.get(DEFAULTS)).autoAdvance;
   if (!isCurrentPlay(await store.get(), tabId, playId)) return; // 止めた後に届いた古いイベント
   if (event === 'waiting') toTab(tabId, { type: 'waiting' });
   else if (event === 'reading') toTab(tabId, { type: 'reading', index });
-  else if (event === 'ended') toTab(tabId, { type: 'episodeEnd' });
+  else if (event === 'ended') toTab(tabId, { type: 'episodeEnd', autoAdvance });
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

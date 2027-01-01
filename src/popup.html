@@ -10,6 +10,8 @@
   input[type=text], select, textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
   h2 { font-size: 13px; margin: 20px 0 4px; padding-top: 12px; border-top: 1px solid #ddd; }
   input[type=range] { width: 100%; }
+  label.check { display: flex; gap: 6px; align-items: flex-start; }
+  label.check input { margin: 3px 0 0; }
   button { margin-top: 6px; font: inherit; }
   .status { min-height: 1.5em; margin: 6px 0 0; color: #555; }
   .note { color: #666; font-size: 12px; margin: 4px 0 0; }
@@ -52,6 +54,8 @@
 <input id="speed" type="range" min="0.5" max="2" step="0.1">
 <label for="paragraphPause">段落の間 <span id="paragraphPauseValue"></span></label>
 <input id="paragraphPause" type="range" min="0" max="2" step="0.1">
+
+<label class="check"><input id="autoAdvance" type="checkbox">読み終えたら次の話へ自動で進む</label>
 
 <h2>読み方の辞書</h2>
 <p class="note">1 行に 1 語、「表記:読み」の形で書きます（例: 我:われ）。表記の前後に漢字が続く場合は熟語の一部とみなして置き換えません。熟語ごと登録した場合はそちらが優先されます。</p>
