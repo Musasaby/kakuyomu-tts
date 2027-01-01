@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import {
+  episodeEndAction,
   extractParagraphs,
   findEpisodeBody,
   findIndexAt,
@@ -151,6 +152,20 @@ describe('findNextEpisodeUrl', () => {
     const doc = load();
     doc.getElementById('contentMain-readNextEpisode').remove();
     expect(findNextEpisodeUrl(doc)).toBeNull();
+  });
+});
+
+describe('episodeEndAction', () => {
+  const next = 'https://kakuyomu.jp/works/1/episodes/3';
+
+  it('自動で進む設定がオンなら、次の話へ進む', () => {
+    expect(episodeEndAction(next, true)).toEqual({ url: next });
+  });
+  it('オフなら、何も知らせずに止まる', () => {
+    expect(episodeEndAction(next, false)).toEqual({});
+  });
+  it.each([true, false])('次の話が無ければ、設定が %s でも最新話まで読み終えたことを知らせる', (autoAdvance) => {
+    expect(episodeEndAction(null, autoAdvance)).toEqual({ message: '最新話まで読み終えました' });
   });
 });
 

@@ -164,6 +164,7 @@ async function main() {
   showSpeed(settings.speed);
   $('paragraphPause').value = String(settings.paragraphPause);
   showParagraphPause(settings.paragraphPause);
+  $('autoAdvance').checked = settings.autoAdvance;
 
   const reload = async () => loadVoices(await chrome.storage.sync.get(DEFAULTS));
   $('engineType').addEventListener('change', async () => {
@@ -193,6 +194,7 @@ async function main() {
   $('paragraphPause').addEventListener('change', () =>
     save({ paragraphPause: Number($('paragraphPause').value) }),
   );
+  $('autoAdvance').addEventListener('change', () => save({ autoAdvance: $('autoAdvance').checked }));
 
   await Promise.all([
     loadVoices(settings),

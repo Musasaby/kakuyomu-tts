@@ -96,6 +96,13 @@ export function findNextEpisodeUrl(doc) {
   return href ? new URL(href, doc.baseURI).href : null;
 }
 
+// 話を読み終えたときの動作。次の話へ進むなら url を返す。止まるときに知らせることがあれば message を返す
+export function episodeEndAction(nextUrl, autoAdvance) {
+  if (!nextUrl) return { message: '最新話まで読み終えました' };
+  if (!autoAdvance) return {};
+  return { url: nextUrl };
+}
+
 export function findWork(doc) {
   const match = new URL(doc.URL).pathname.match(/^\/works\/(\d+)\/episodes\//);
   if (!match) return null;

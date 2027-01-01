@@ -8,6 +8,7 @@ export const DEFAULTS = {
   speed: 1.0,
   paragraphPause: 1.0, // 段落の間の無音（秒）
   browserVoice: null,
+  autoAdvance: true, // 読み終えたら次の話へ自動で進む
 };
 
 // manifest の host_permissions で許可しているホストだけ受け付ける

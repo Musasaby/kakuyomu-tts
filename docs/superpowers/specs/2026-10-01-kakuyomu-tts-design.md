@@ -94,7 +94,7 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 |---|---|
 | `manifest.json` | content script を `https://kakuyomu.jp/works/*/episodes/*` に注入。`host_permissions: ["http://127.0.0.1/*", "http://localhost/*"]`（ポート違いのエンジンに対応するため。match pattern がポートを無視することは実装時に検証する）、`permissions: ["storage", "offscreen", "tts"]` |
 | `src/content.js` | ページ内UI（右下の ▶/■ ボタン、エラー表示）、段落抽出、開始段落の判定と印、読み上げ中段落のハイライトと自動スクロール、次エピソードへの遷移、ページロード時の自動再開 |
-| `src/episode.js` | DOM 純粋関数群（`extractParagraphs`, `findStartIndex`, `findNextEpisodeUrl`）。content.js から import し、テスト対象にする |
+| `src/episode.js` | DOM 純粋関数群（`extractParagraphs`, `findStartIndex`, `findNextEpisodeUrl`, `episodeEndAction`）。content.js から import し、テスト対象にする |
 | `src/background.js` | Service worker。再生状態の管理（どのタブが再生中か）、設定の読み込み、offscreen document の生成、content script と offscreen の間のメッセージ中継 |
 | `src/playback-state.js` | 再生状態の遷移を表す純粋関数群（テスト対象） |
 | `src/text.js` | 段落を読み上げ単位に分割（長い段落を文で区切る、記号だけの段落を除く） |
@@ -107,7 +107,7 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 | `src/offscreen.html` / `offscreen.js` | `player.js` を動かす。音声エンジンで合成した WAV を `Audio` で再生し、読み上げ位置・終了・エラーを background に通知 |
 | `src/controls.js` | ページ右下の ▶/■ ボタンとメッセージ表示（Shadow DOM でカクヨムの CSS と隔離） |
 | `src/row-buttons.js` | 段落の左に出す ▶/■ ボタン（同じく Shadow DOM で隔離） |
-| `src/popup.html` / `popup.js` | 話者選択（`/speakers` から取得）、速度（`speedScale`）設定、エンジン URL 設定と接続テスト |
+| `src/popup.html` / `popup.js` | 話者選択（`/speakers` から取得）、速度（`speedScale`）設定、エンジン URL 設定と接続テスト、次の話へ自動で進むかの設定 |
 
 VOICEVOX との通信を拡張側（offscreen / background / popup）で行う理由: カクヨムのオリジンから `127.0.0.1:50021` へ直接 fetch すると CORS で拒否される可能性が高い。拡張のページは `host_permissions` で CORS を回避できる。
 再生を offscreen に置く理由: 再生処理を拡張コンテキスト内で完結させ、ページ側の制約に影響されないようにする。
@@ -122,15 +122,17 @@ content script はページ読み込み時点で「再生中」かを判定す�
 4. content.js: 該当段落をハイライトする。段落が画面の中心より下に来たとき（または上に見切れているとき）だけ `scrollIntoView({block: "center"})`
    - 音声ができるのを待つ間は、▶ を押した時点（または再生中に先読みが間に合わず `{type: "waiting"}` が届いた時点）からの経過秒数を表示し、`reading` で消す
    - offscreen の `reasons` に `BLOBS` も指定する。`AUDIO_PLAYBACK` だけだと無音が 30 秒続いたときに Chrome が閉じ、モデルの読み込みが長いエンジンで読み上げが始まらない
-5. 全段落終了 → background が `{type: "episodeEnd"}` を送る → content.js が `findNextEpisodeUrl` の URL へ `location.href` で遷移
-   - 次エピソードが無い（最新話）場合は停止
+5. 全段落終了 → background がこの時点の設定 `autoAdvance` を読み、`{type: "episodeEnd", autoAdvance}` を送る → content.js が `episodeEndAction` で動作を決める
+   - 次エピソードがあり、`autoAdvance` がオン: `findNextEpisodeUrl` の URL へ `location.href` で遷移
+   - 次エピソードがあり、`autoAdvance` がオフ: メッセージを出さずに停止
+   - 次エピソードが無い（最新話）: 停止し「最新話まで読み終えました」を表示
 6. 遷移先ページで content.js がロード時に background に「このタブは再生中か」を問い合わせ、再生中なら冒頭（startIndex 0）から自動で play を送る
-7. 停止条件: ■ 押下 / 最新話到達 / 拡張による自動遷移以外のページ遷移（ユーザー自身の移動やリロード）/ タブを閉じる → `playingTabId` を消して offscreen の再生を止める
+7. 停止条件: ■ 押下 / 最新話到達 / `autoAdvance` がオフで話の最後に到達 / 拡張による自動遷移以外のページ遷移（ユーザー自身の移動やリロード）/ タブを閉じる → `playingTabId` を消して offscreen の再生を止める
    - 自動遷移の直前に content.js が `{type: "advance", url}` を送り、background は遷移先を記録する。ページ読み込み開始（`tabs.onUpdated` の `status: "loading"`）時にこの記録がなければ停止する。遷移先からの問い合わせが記録と違う話だったり 60 秒を過ぎていたりしたら、再開せずに停止する
 
 ## 保存データ
 
-- `chrome.storage.sync`: `{engineType: 'voicevox' | 'openai', engineUrl: string, speaker: number | null, openaiUrl: string, openaiModel: string | null, openaiVoice: string | null, speed: number, paragraphPause: number, browserVoice: string | null}`（初期値: engineType = 'voicevox'、engineUrl = `http://127.0.0.1:50021`、openaiUrl = `http://127.0.0.1:8088`、openaiModel / openaiVoice = null（一覧の先頭を使う）、speaker = null（エンジンの先頭話者のスタイル ID を使う）、speed = 1.0、paragraphPause = 1.0（段落が変わるところで空ける無音の秒数。同じ段落を分割した部分の間には空けない）、browserVoice = null（標準的な日本語ローカル音声を自動で選ぶ））
+- `chrome.storage.sync`: `{engineType: 'voicevox' | 'openai', engineUrl: string, speaker: number | null, openaiUrl: string, openaiModel: string | null, openaiVoice: string | null, speed: number, paragraphPause: number, browserVoice: string | null, autoAdvance: boolean}`（初期値: engineType = 'voicevox'、engineUrl = `http://127.0.0.1:50021`、openaiUrl = `http://127.0.0.1:8088`、openaiModel / openaiVoice = null（一覧の先頭を使う）、speaker = null（エンジンの先頭話者のスタイル ID を使う）、speed = 1.0、paragraphPause = 1.0（段落が変わるところで空ける無音の秒数。同じ段落を分割した部分の間には空けない）、browserVoice = null（標準的な日本語ローカル音声を自動で選ぶ）、autoAdvance = true（読み終えたら次の話へ自動で進む））
 - `chrome.storage.session`: `{playback: {playingTabId: number | null, playId: number, advance: {path: string, at: number} | null}}`（ブラウザ終了で消える）。読み書きは background 内で直列化する
   - `playId`: ▶ のたびに増える再生の世代番号。止めた後に届く古いイベントや、準備中に止められた再生を捨てるのに使う
   - `advance`: 自動遷移の予定（遷移先のパスと時刻）。遷移先から 60 秒以内に同じパスで問い合わせが来たときだけ再開する
@@ -148,4 +150,5 @@ content script はページ読み込み時点で「再生中」かを判定す�
   - `extractParagraphs`: blank 除外、ルビの `rt`/`rp` 除外、空白のトリム
   - `findStartIndex`: 段落の `getBoundingClientRect` をモックし、画面上端に最初にかかる段落を返す。全段落が画面外上方なら最後、下方なら0
   - `findNextEpisodeUrl`: リンクありで絶対URL、なしで `null`
+  - `episodeEndAction`: 次話の有無と `autoAdvance` の組み合わせごとの動作
 - 手動 E2E: 実 Chrome に拡張をロードし、実 VOICEVOX で「途中から再生 → 話末で次話へ遷移して継続 → ■ で停止」「最新話で停止」「VOICEVOX 停止中のエラー表示」を確認

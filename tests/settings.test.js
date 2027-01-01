@@ -41,6 +41,7 @@ describe('DEFAULTS', () => {
       speed: 1.0,
       paragraphPause: 1.0,
       browserVoice: null,
+      autoAdvance: true,
     });
   });
 });

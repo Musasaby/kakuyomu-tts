@@ -148,7 +148,7 @@ describe('停止中', () => {
   it('最後まで読み終えたら、停止位置は残らない', () => {
     button.click();
     receive({ type: 'reading', index: 19 });
-    receive({ type: 'episodeEnd' });
+    receive({ type: 'episodeEnd', autoAdvance: true });
     expect(last()).toEqual([]);
     expect(marked()).toEqual(['p0']);
   });
@@ -158,6 +158,34 @@ describe('停止中', () => {
     button.click();
     receive({ type: 'reading', index: 1 });
     expect(reading()).toEqual([]);
+  });
+});
+
+describe('次の話があるときに読み終える', () => {
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<a id="contentMain-readNextEpisode" href="#next">次</a>');
+    location.hash = '';
+    button.click();
+    receive({ type: 'reading', index: 19 });
+  });
+
+  it('自動で進む設定がオンなら、次の話へ移動する', async () => {
+    receive({ type: 'episodeEnd', autoAdvance: true });
+    await vi.waitFor(() => expect(location.hash).toBe('#next'));
+    expect(sent.at(-1)).toEqual({ type: 'advance', url: location.href });
+    expect(button.textContent).toBe('■');
+  });
+
+  it('オフなら移動せずに止まり、メッセージは出さない', async () => {
+    receive({ type: 'episodeEnd', autoAdvance: false });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(location.hash).toBe('');
+    expect(sent.at(-1)).toEqual({ type: 'stop' });
+    expect(sent.some((m) => m.type === 'advance')).toBe(false);
+    expect(button.textContent).toBe('▶');
+    expect(button.getRootNode().querySelector('.msg').hidden).toBe(true);
+    expect(reading()).toEqual([]);
+    expect(last()).toEqual([]);
   });
 });
 
