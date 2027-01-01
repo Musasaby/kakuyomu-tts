@@ -47,7 +47,7 @@ export async function synthesize(engineUrl, text, model, voice) {
   const res = await request(`${engineUrl}/v1/audio/speech`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, voice, input: addDelivery(escapeTags(text), model, voice), response_format: 'wav' }),
+    body: JSON.stringify({ model, voice, ...addDelivery(escapeTags(text), model, voice), response_format: 'wav' }),
     timeoutMs: SYNTHESIS_TIMEOUT_MS,
   });
   return res.blob();

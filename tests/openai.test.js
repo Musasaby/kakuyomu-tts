@@ -80,6 +80,9 @@ describe('synthesize', () => {
   it('同梱の声では、本文の括弧を置き換えてから読み分けの指示を付ける', async () => {
     const fetch = stubFetch(async () => new Response('RIFF'));
     await synthesize(ENGINE, '「［開け］」', 'irodori-tts', 'female');
-    expect(JSON.parse(fetch.mock.calls[0][1].body).input).toBe('[calm, conversational]（開け）');
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+      input: '（開け）',
+      irodori: { style_caption: 'calm, conversational' },
+    });
   });
 });
