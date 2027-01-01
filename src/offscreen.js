@@ -1,6 +1,6 @@
 import { PLAYBACK_FAILED, Player } from './player.js';
 import { applyDictionary } from './dictionary.js';
-import { playbackRate, synthesize } from './engine.js';
+import { playbackRate, sameEngine, synthesize, timeSpeeds } from './engine.js';
 
 const audio = new Audio();
 let settings = null;
@@ -8,6 +8,7 @@ let tabId = null;
 let playId = null;
 let finishPlay = null;
 
+// 再生にかかる時間（ミリ秒）を返す
 function play(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -18,7 +19,7 @@ function play(blob) {
       finishPlay = null;
       URL.revokeObjectURL(url);
       if (error) reject(error);
-      else resolve();
+      else resolve((audio.duration * 1000) / audio.playbackRate);
     };
     finishPlay = () => finish();
     audio.onended = () => finish();
@@ -52,7 +53,9 @@ const player = new Player({
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.target !== 'offscreen') return false;
   if (msg.type === 'start') {
+    if (settings && !sameEngine(settings, msg.settings)) player.remeasure();
     settings = msg.settings;
+    player.setSpeeds(timeSpeeds(settings));
     tabId = msg.tabId;
     playId = msg.playId;
     player.start(msg.units, { paragraphPauseMs: settings.paragraphPause * 1000 });
@@ -67,7 +70,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       nextVoice !== settings.voice ||
       (speed !== settings.speed && settings.type !== 'openai') ||
       JSON.stringify(dictionary) !== JSON.stringify(settings.dictionary);
-    settings = { ...settings, voice: nextVoice, speed, paragraphPause, dictionary };
+    const nextSettings = { ...settings, voice: nextVoice, speed, paragraphPause, dictionary };
+    if (!sameEngine(settings, nextSettings)) player.remeasure();
+    settings = nextSettings;
+    player.setSpeeds(timeSpeeds(settings));
     audio.playbackRate = playbackRate(settings);
     player.setParagraphPause(paragraphPause * 1000);
     if (voiceChanged) player.refresh();
