@@ -1,6 +1,6 @@
 import { PLAYBACK_FAILED, Player } from './player.js';
 import { applyDictionary } from './dictionary.js';
-import { playbackRate, sameSpeed, synthesize } from './engine.js';
+import { playbackRate, sameEngine, synthesize, timeSpeeds } from './engine.js';
 
 const audio = new Audio();
 let settings = null;
@@ -52,8 +52,9 @@ const player = new Player({
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.target !== 'offscreen') return false;
   if (msg.type === 'start') {
-    if (settings && !sameSpeed(settings, msg.settings)) player.remeasure();
+    if (settings && !sameEngine(settings, msg.settings)) player.remeasure();
     settings = msg.settings;
+    player.setSpeeds(timeSpeeds(settings));
     tabId = msg.tabId;
     playId = msg.playId;
     player.start(msg.units, { paragraphPauseMs: settings.paragraphPause * 1000 });
@@ -69,8 +70,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       (speed !== settings.speed && settings.type !== 'openai') ||
       JSON.stringify(dictionary) !== JSON.stringify(settings.dictionary);
     const nextSettings = { ...settings, voice: nextVoice, speed, paragraphPause, dictionary };
-    if (!sameSpeed(settings, nextSettings)) player.remeasure();
+    if (!sameEngine(settings, nextSettings)) player.remeasure();
     settings = nextSettings;
+    player.setSpeeds(timeSpeeds(settings));
     audio.playbackRate = playbackRate(settings);
     player.setParagraphPause(paragraphPause * 1000);
     if (voiceChanged) player.refresh();

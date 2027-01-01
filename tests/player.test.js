@@ -433,6 +433,23 @@ describe('Player', () => {
       expect(ms(h.player.meter.playback)).toEqual([700]);
     });
 
+    it('速度を変えても計測を残し、等速に直した時間で記録する', async () => {
+      const h = createManualSynthesis();
+      h.player.setSpeeds({ synthesis: 2, playback: 2 });
+      h.player.start(toUnits(['a', 'b', 'c', 'd']));
+      await h.synthesized('a');
+      await h.synthesized('b', 10);
+      h.player.setSpeeds({ synthesis: 1, playback: 1 });
+      h.player.refresh();
+      await h.synthesized('c', 30); // 合成中に速度が変わった文は計測しない
+      await h.finish(500); // 再生中に速度が変わった文も計測しない
+      await h.synthesized('b');
+      await h.synthesized('c', 40);
+      await h.finish(700);
+      expect(ms(h.player.meter.synthesis)).toEqual([20, 40]);
+      expect(ms(h.player.meter.playback)).toEqual([740]); // b の再生中に c を合成した 40ms を含む
+    });
+
     it('次の start には計測を引き継ぎ、remeasure していれば測り直す', async () => {
       const h = createManualSynthesis();
       const playOnce = async () => {

@@ -13,6 +13,7 @@ export class Player {
     this.session = 0;
     this.meter = new PrefetchMeter(); // 次の話でも実測を引き継ぐ
     this.meterStale = false;
+    this.speeds = { synthesis: 1, playback: 1 };
   }
 
   // paragraphPauseMs: 段落が変わるところで空ける無音の長さ（同じ段落を分割した部分の間には空けない）
@@ -30,11 +31,11 @@ export class Player {
     };
     const fill = (queue) => {
       if (!isCurrent() || this.prefetchStale || queue.discarded || queue.busy || queue.nextIndex >= units.length) return;
-      if (queue.items.reduce((sum, { chars }) => sum + chars, 0) >= this.meter.chars) return;
+      if (queue.items.reduce((sum, { chars }) => sum + chars, 0) >= this.meter.chars(this.speeds, this.paragraphPauseMs)) return;
       const unitIndex = queue.nextIndex++;
       const { text } = units[unitIndex];
       const startedAt = this.now();
-      const item = { audio: this.synthesize(text), chars: text.length, settled: false };
+      const item = { audio: this.synthesize(text), chars: text.length, speeds: this.speeds, settled: false };
       queue.items.push(item);
       queue.busy = true;
       item.audio.then(
@@ -44,7 +45,9 @@ export class Player {
           // 開始や作り直しの直後の合成はモデルや声の読み込みを含むことがあり、
           // 捨てた合成は新しい合成と重なって遅くなるので、実測に入れない
           const measurable = unitIndex !== queue.start && !queue.discarded && isCurrent();
-          if (measurable) this.meter.recordSynthesis(text.length, this.now() - startedAt);
+          if (measurable && item.speeds === this.speeds) {
+            this.meter.recordSynthesis(text.length, (this.now() - startedAt) * this.speeds.synthesis);
+          }
           fill(queue);
         },
         () => {
@@ -86,8 +89,12 @@ export class Player {
         return;
       }
       if (!isCurrent()) return;
-      this.meter.recordPlayback(units[i].text.length, this.now() - playStartedAt);
+      const playedMs = this.now() - playStartedAt;
       const paragraphEnds = i + 1 < units.length && units[i + 1].index !== units[i].index;
+      // 合成から再生までの間に速度が変わった文は、どの速度の時間か決められないので実測に入れない
+      if (next.speeds === this.speeds) {
+        this.meter.recordPlayback(next.chars, playedMs * this.speeds.playback, paragraphEnds ? 1 : 0);
+      }
       if (paragraphEnds && this.paragraphPauseMs > 0) {
         await this.sleep(this.paragraphPauseMs);
         if (!isCurrent()) return;
@@ -106,7 +113,13 @@ export class Player {
     this.prefetchStale = true;
   }
 
-  // 合成や再生の速さが変わる設定を変えたときに呼ぶ。次の単位から（停止中なら次の start から）測り直す
+  // 速度の設定による合成と再生の速さ（engine.js の timeSpeeds）。先読みの量の計算に使う
+  setSpeeds(speeds) {
+    const { synthesis, playback } = this.speeds;
+    if (speeds.synthesis !== synthesis || speeds.playback !== playback) this.speeds = speeds;
+  }
+
+  // エンジンや声など、速さを計算で求められない設定を変えたときに呼ぶ。次の単位から（停止中なら次の start から）測り直す
   remeasure() {
     this.meterStale = true;
   }

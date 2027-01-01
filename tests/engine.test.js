@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connect, playbackRate, sameSpeed, savedVoice, synthesize } from '../src/engine.js';
+import { connect, playbackRate, sameEngine, savedVoice, synthesize, timeSpeeds } from '../src/engine.js';
 import { DEFAULTS } from '../src/settings.js';
 
 const OPENAI = { ...DEFAULTS, engineType: 'openai' };
@@ -91,7 +91,14 @@ describe('savedVoice', () => {
   });
 });
 
-describe('sameSpeed', () => {
+describe('timeSpeeds', () => {
+  it('OpenAI 互換は再生だけ、VOICEVOX 互換は合成の時間も速度に応じて変わる', () => {
+    expect(timeSpeeds({ type: 'openai', speed: 2 })).toEqual({ synthesis: 1, playback: 2 });
+    expect(timeSpeeds({ type: 'voicevox', speed: 2 })).toEqual({ synthesis: 2, playback: 2 });
+  });
+});
+
+describe('sameEngine', () => {
   const base = { type: 'openai', engineUrl: 'http://127.0.0.1:8088', model: 'm', voice: 'v', speed: 1 };
 
   it.each([
@@ -99,12 +106,11 @@ describe('sameSpeed', () => {
     ['engineUrl', 'http://127.0.0.1:9000'],
     ['model', 'm2'],
     ['voice', 'v2'],
-    ['speed', 1.5],
   ])('%s が変わったら false', (key, value) => {
-    expect(sameSpeed(base, { ...base, [key]: value })).toBe(false);
+    expect(sameEngine(base, { ...base, [key]: value })).toBe(false);
   });
 
-  it('辞書や段落の間だけが変わっても true', () => {
-    expect(sameSpeed(base, { ...base, dictionary: [['a', 'b']], paragraphPause: 2 })).toBe(true);
+  it('速度・辞書・段落の間だけが変わっても true', () => {
+    expect(sameEngine(base, { ...base, speed: 2, dictionary: [['a', 'b']], paragraphPause: 2 })).toBe(true);
   });
 });

@@ -29,9 +29,15 @@ export function synthesize({ type, engineUrl, model, voice, speed }, text) {
   return voicevox.synthesize(engineUrl, text, voice, speed);
 }
 
-// 合成と再生にかかる時間が変わらない設定か（先読みの計測を引き継いでよいか）
-export function sameSpeed(a, b) {
-  return ['type', 'engineUrl', 'model', 'voice', 'speed'].every((key) => a[key] === b[key]);
+// 速度の設定で、合成と再生がそれぞれ等速の何倍の速さになるか。
+// VOICEVOX 互換エンジンは短い音声を作ることになるので、合成の時間もほぼ比例して変わる
+export function timeSpeeds({ type, speed }) {
+  return { synthesis: type === 'openai' ? 1 : speed, playback: speed };
+}
+
+// 先読みの計測を引き継いでよいか。速度の違いは timeSpeeds で計算できるので問わない
+export function sameEngine(a, b) {
+  return ['type', 'engineUrl', 'model', 'voice'].every((key) => a[key] === b[key]);
 }
 
 // 合成した音声を再生する速さ。VOICEVOX 互換エンジンは合成時に速度を反映している
