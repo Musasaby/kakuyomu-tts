@@ -4,6 +4,7 @@ import { createControls } from '../src/controls.js';
 
 let controls;
 let loading;
+let msg;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -16,11 +17,23 @@ beforeEach(() => {
   });
   controls = createControls({ onPlay() {}, onStop() {}, onSettings() {} });
   loading = root.querySelector('.loading');
+  msg = root.querySelector('.msg');
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('メッセージ', () => {
+  it('エラーは止まっている間は残り、次に読み始めたら消える', () => {
+    controls.showMessage('エラー', { sticky: true });
+    controls.setPlaying(false);
+    vi.advanceTimersByTime(60_000);
+    expect(msg.hidden).toBe(false);
+    controls.setPlaying(true);
+    expect(msg.hidden).toBe(true);
+  });
 });
 
 describe('読み込み中の表示', () => {

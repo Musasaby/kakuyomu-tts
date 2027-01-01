@@ -4,6 +4,9 @@ import { PrefetchMeter } from './prefetch.js';
 
 export const PLAYBACK_FAILED = '音声を再生できませんでした';
 
+// 一時的に繋がらないとき（PC のスリープで合成中の通信が切れた場合など）に、合成をやり直すまでの待ち時間
+const RETRY_DELAYS_MS = [0, 2_000, 4_000, 8_000];
+
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const defaultNow = () => performance.now();
 
@@ -57,6 +60,7 @@ export class Player {
     };
 
     let queue = prefetchFrom(0);
+    let retries = 0;
     for (let i = 0; i < units.length; i++) {
       if (this.meterStale) {
         this.meterStale = false;
@@ -74,10 +78,20 @@ export class Player {
       try {
         audio = await next.audio;
       } catch (error) {
-        if (isCurrent()) this.onError(error);
-        return;
+        if (!isCurrent()) return;
+        if (!error.temporary || retries >= RETRY_DELAYS_MS.length) {
+          this.onError(error);
+          return;
+        }
+        this.onWaiting?.();
+        await this.sleep(RETRY_DELAYS_MS[retries++]);
+        if (!isCurrent()) return;
+        this.prefetchStale = true; // 同じ文から作り直す
+        i--;
+        continue;
       }
       if (!isCurrent()) return;
+      retries = 0;
       queue.items.shift();
       fill(queue);
       this.onReading(units[i].index);

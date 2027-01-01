@@ -58,7 +58,8 @@ export function createControls({ onPlay, onStop, onSettings }) {
 
   function setPlaying(value) {
     playing = value;
-    if (!value) stopLoading();
+    if (value) msg.hidden = true; // 前回のエラーを、今の読み上げのものと間違えないよう消す
+    else stopLoading();
     const label = value ? '読み上げ停止' : '読み上げ開始';
     button.textContent = value ? '■' : '▶';
     button.title = label;

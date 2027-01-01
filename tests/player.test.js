@@ -367,6 +367,60 @@ describe('Player', () => {
     expect(h.started).not.toContain('d');
   });
 
+  // b の合成が、最初の failures 回だけ失敗する
+  async function playWithFailures(failures, error) {
+    const log = [];
+    let left = failures;
+    const player = new Player({
+      synthesize: async (text) => {
+        if (text === 'b' && left-- > 0) throw Object.assign(new Error('繋がらない'), error);
+        return text;
+      },
+      play: async (audio) => log.push(audio),
+      stopAudio: () => {},
+      onReading: () => {},
+      onEnded: () => log.push('ended'),
+      onError: (e) => log.push(`error:${e.message}`),
+      sleep: async (ms) => log.push(ms),
+    });
+    await player.start(toUnits(['a', 'b', 'c']));
+    return log;
+  }
+
+  it('一時的に繋がらないだけなら、待ってから同じ文をやり直して続ける', async () => {
+    expect(await playWithFailures(3, { temporary: true })).toEqual(['a', 0, 2_000, 4_000, 'b', 'c', 'ended']);
+  });
+
+  it('やり直しても繋がらなければエラーにする', async () => {
+    expect(await playWithFailures(Infinity, { temporary: true })).toEqual(['a', 0, 2_000, 4_000, 8_000, 'error:繋がらない']);
+  });
+
+  it('一時的でない失敗はやり直さない', async () => {
+    expect(await playWithFailures(1, {})).toEqual(['a', 'error:繋がらない']);
+  });
+
+  it('やり直しを待つ間に止めたら、合成し直さない', async () => {
+    let release;
+    const synthesize = vi.fn(async () => {
+      throw Object.assign(new Error('繋がらない'), { temporary: true });
+    });
+    const onError = vi.fn();
+    const player = new Player({
+      synthesize,
+      play: async () => {},
+      stopAudio: () => {},
+      onError,
+      sleep: () => new Promise((resolve) => (release = resolve)),
+    });
+    const done = player.start(units);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    player.stop();
+    release();
+    await done;
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('refresh すると、先読み済みの文をすべて作り直す', async () => {
     const h = createManualSynthesis();
     h.player.start(toUnits(['a', 'b', 'c', 'd']));
