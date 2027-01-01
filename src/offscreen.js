@@ -8,6 +8,7 @@ let tabId = null;
 let playId = null;
 let finishPlay = null;
 
+// 再生にかかる時間（ミリ秒）を返す
 function play(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -18,7 +19,7 @@ function play(blob) {
       finishPlay = null;
       URL.revokeObjectURL(url);
       if (error) reject(error);
-      else resolve();
+      else resolve((audio.duration * 1000) / audio.playbackRate);
     };
     finishPlay = () => finish();
     audio.onended = () => finish();

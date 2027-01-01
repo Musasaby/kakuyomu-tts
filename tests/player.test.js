@@ -255,9 +255,10 @@ describe('Player', () => {
       jobs.get(text).reject(new Error('合成失敗'));
       await flush();
     };
-    const finish = async (ms = 0) => {
+    // audioMs: play が返す音声の長さ
+    const finish = async (ms = 0, audioMs) => {
       clock += ms;
-      finishCurrent();
+      finishCurrent(audioMs);
       await flush();
     };
     return { player, started, played, onWaiting, onError, synthesized, failed, finish };
@@ -408,6 +409,16 @@ describe('Player', () => {
       await h.synthesized('b', 3000); // 作り直した直後
       await h.synthesized('c', 20);
       expect(ms(h.player.meter.synthesis)).toEqual([10, 20]);
+    });
+
+    it('再生の途中で長く止まっても、音声の長さが分かればそちらを記録する', async () => {
+      const h = createManualSynthesis();
+      h.player.start(toUnits(['a', 'b']));
+      await h.synthesized('a');
+      await h.synthesized('b');
+      await h.finish(600_000, 500);
+      await h.finish(700, NaN); // 長さが分からなければ経過時間
+      expect(ms(h.player.meter.playback)).toEqual([500, 700]);
     });
 
     it('止めた後に終わった合成は計測しない', async () => {

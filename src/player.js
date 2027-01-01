@@ -82,14 +82,16 @@ export class Player {
       fill(queue);
       this.onReading(units[i].index);
       const playStartedAt = this.now();
+      let audioMs;
       try {
-        await this.play(audio);
+        audioMs = await this.play(audio);
       } catch (error) {
         if (isCurrent()) this.onError(error);
         return;
       }
       if (!isCurrent()) return;
-      const playedMs = this.now() - playStartedAt;
+      // 経過時間には PC のスリープなどで止まっていた時間も入るので、音声の長さが分かるならそちらを使う
+      const playedMs = Number.isFinite(audioMs) ? audioMs : this.now() - playStartedAt;
       const paragraphEnds = i + 1 < units.length && units[i + 1].index !== units[i].index;
       // 合成から再生までの間に速度が変わった文は、どの速度の時間か決められないので実測に入れない
       if (next.speeds === this.speeds) {
