@@ -5,6 +5,8 @@ export const SELECTORS = {
   paragraph: 'p',
   blankClass: 'blank',
   nextEpisode: '#contentMain-readNextEpisode',
+  // 画面の上端に固定され、本文に重なるヘッダー
+  header: '#worksEpisodesEpisodeHeader',
   // 作品名は作品ページへのリンクの文字から取る。ヘッダーの「閉じる」ボタンも同じリンクなので除く
   closeButton: '#worksEpisodesEpisodeHeader-closeButton',
 };
@@ -40,11 +42,53 @@ export function extractParagraphs(doc) {
     .filter((p) => p.text !== '');
 }
 
-// 画面上端より下に下端がある最初の段落 = いま画面の一番上に見えている段落
-export function findStartIndex(paragraphs) {
-  if (paragraphs.length === 0) return 0;
-  const index = paragraphs.findIndex((p) => p.el.getBoundingClientRect().bottom > 0);
-  return index === -1 ? paragraphs.length - 1 : index;
+// 画面のうち本文が見える範囲。固定ヘッダーに隠れる部分は除く
+export function findVisibleArea(doc) {
+  const header = doc.querySelector(SELECTORS.header)?.getBoundingClientRect();
+  return { top: Math.max(0, header?.bottom ?? 0), bottom: doc.defaultView.innerHeight };
+}
+
+const isPartlyVisible = (rect, area) => rect.bottom > area.top && rect.top < area.bottom;
+
+// 全体が見えている一番上の段落。画面に収まらない長い段落などで、全体が見えている段落が
+// 無いときは、一部でも見えている一番上の段落
+export function findStartIndex(paragraphs, area) {
+  const rects = paragraphs.map((p) => p.el.getBoundingClientRect());
+  const whole = rects.findIndex((r) => r.top >= area.top && r.bottom <= area.bottom);
+  if (whole !== -1) return whole;
+  const partly = rects.findIndex((r) => isPartlyVisible(r, area));
+  if (partly !== -1) return partly;
+  // 本文がまるごと画面の外にあるとき。下にあれば最初、上に過ぎていれば最後の段落
+  const below = rects.findIndex((r) => r.top >= area.bottom);
+  return below === -1 ? Math.max(0, rects.length - 1) : below;
+}
+
+// 本文の上下の端から、この距離まではみ出しても本文の上とみなす
+const POINT_MARGIN = 16;
+
+// 高さ y にある段落。段落の間（空行）なら近い方。本文の上下に外れていれば null
+export function findIndexAt(paragraphs, y, area) {
+  const rects = paragraphs.map((p) => p.el.getBoundingClientRect());
+  if (rects.length === 0) return null;
+  if (y < rects[0].top - POINT_MARGIN || y > rects.at(-1).bottom + POINT_MARGIN) return null;
+  let nearest = null;
+  let distance = Infinity;
+  rects.forEach((rect, index) => {
+    if (!isPartlyVisible(rect, area)) return;
+    const d = Math.max(rect.top - y, y - rect.bottom, 0);
+    if (d < distance) {
+      nearest = index;
+      distance = d;
+    }
+  });
+  return nearest;
+}
+
+// 読み上げ中の段落を画面の中央へスクロールするか。中心より下に来るまでは動かさない。
+// 手でスクロールして上に見切れているときは、見失わないよう中央へ戻す
+export function needsScroll(el, area) {
+  const { top, bottom } = el.getBoundingClientRect();
+  return top < area.top || (top + bottom) / 2 > area.bottom / 2;
 }
 
 export function findNextEpisodeUrl(doc) {

@@ -14,8 +14,10 @@
 - GitHub で公開する前提で作る（詳細は「公開に向けた方針」）
 - 想定利用環境: PC の Chrome（作業中に流し聴きする用途）。作者の環境は Mac だが、OS 固有の処理は入れない
 - 音声エンジン: VOICEVOX 互換エンジン。既定は VOICEVOX（`http://127.0.0.1:50021`）、URL は設定で変更可能（AivisSpeech `http://127.0.0.1:10101` など同じ API のエンジンも使えるように）。手元で動く OpenAI 互換 API のエンジンも選べる（下記「OpenAI 互換 API」）
-- 開始位置: ▶ を押した時点で画面最上部に表示されている段落から。遷移後のエピソードは冒頭から
-- 読み位置は拡張側で保持しない。既読管理はカクヨム本体に任せる（実際にタブを遷移させるので、ログイン中ならカクヨム側の既読が更新される）
+- 開始位置: 青い印の段落の先頭から。印はマウスを乗せた段落に付き、段落の左に ▶ を出す。マウスが本文の外にあるとき（右下の ▶ を押すときを含む）は、全体が見えている一番上の段落に付ける（固定ヘッダーに隠れた部分は見えていないとみなす。全体が見えている段落が無ければ、一部でも見えている一番上の段落）。遷移後のエピソードは冒頭から
+- 前回の停止位置: 停止中、グレーの印を付けたままにする。▶ はほかの段落と同じくマウスを乗せたときだけ出す。最後まで読み終えたら消す
+- 読み上げ中: 読んでいる段落の左に ■ を出す。別の段落にマウスを乗せると青い印と ▶ を出し、押すと止めずにその段落へ移る
+- 止めた段落はページ内でだけ覚え、再読み込みや移動の後には残さない（読み位置は保存しない）。既読管理はカクヨム本体に任せる（実際にタブを遷移させるので、ログイン中ならカクヨム側の既読が更新される）
 - 誤読対策: 拡張独自の「読み方の辞書」（全体 + 作品ごと）で対応する（2026-10-01 追加。下記「読み方の辞書」）。VOICEVOX アプリの「読み方＆アクセント辞書」も併用できる
 
 ## スコープ外（YAGNI）
@@ -91,7 +93,7 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 | ファイル | 役割 |
 |---|---|
 | `manifest.json` | content script を `https://kakuyomu.jp/works/*/episodes/*` に注入。`host_permissions: ["http://127.0.0.1/*", "http://localhost/*"]`（ポート違いのエンジンに対応するため。match pattern がポートを無視することは実装時に検証する）、`permissions: ["storage", "offscreen", "tts"]` |
-| `src/content.js` | ページ内UI（右下の ▶/■ ボタン、エラー表示）、段落抽出、開始段落判定、読み上げ中段落のハイライトと自動スクロール、次エピソードへの遷移、ページロード時の自動再開 |
+| `src/content.js` | ページ内UI（右下の ▶/■ ボタン、エラー表示）、段落抽出、開始段落の判定と印、読み上げ中段落のハイライトと自動スクロール、次エピソードへの遷移、ページロード時の自動再開 |
 | `src/episode.js` | DOM 純粋関数群（`extractParagraphs`, `findStartIndex`, `findNextEpisodeUrl`）。content.js から import し、テスト対象にする |
 | `src/background.js` | Service worker。再生状態の管理（どのタブが再生中か）、設定の読み込み、offscreen document の生成、content script と offscreen の間のメッセージ中継 |
 | `src/playback-state.js` | 再生状態の遷移を表す純粋関数群（テスト対象） |
@@ -104,6 +106,7 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 | `src/voicevox.js` | VOICEVOX API クライアント（`getSpeakers`, `synthesize(text, speaker, speed)`） |
 | `src/offscreen.html` / `offscreen.js` | `player.js` を動かす。音声エンジンで合成した WAV を `Audio` で再生し、読み上げ位置・終了・エラーを background に通知 |
 | `src/controls.js` | ページ右下の ▶/■ ボタンとメッセージ表示（Shadow DOM でカクヨムの CSS と隔離） |
+| `src/row-buttons.js` | 段落の左に出す ▶/■ ボタン（同じく Shadow DOM で隔離） |
 | `src/popup.html` / `popup.js` | 話者選択（`/speakers` から取得）、速度（`speedScale`）設定、エンジン URL 設定と接続テスト |
 
 VOICEVOX との通信を拡張側（offscreen / background / popup）で行う理由: カクヨムのオリジンから `127.0.0.1:50021` へ直接 fetch すると CORS で拒否される可能性が高い。拡張のページは `host_permissions` で CORS を回避できる。
@@ -114,9 +117,9 @@ content script はページ読み込み時点で「再生中」かを判定す�
 ## データフロー
 
 1. ユーザーが ▶ を押す
-2. content.js: `findStartIndex` で画面最上部の段落を決定し、それ以降の段落テキスト配列を `{type: "play", paragraphs, startIndex}` として background に送る
+2. content.js: 青い印の段落を開始段落としし、それ以降の段落テキスト配列を `{type: "play", paragraphs, startIndex}` として background に送る
 3. background: `chrome.storage.session` に再生中タブを保存し、設定を読み込み、段落を読み上げ単位に分けて offscreen に渡す。offscreen が単位ごとに合成→再生し、再生中に次の単位を先に合成しておく。各単位の再生開始時に段落番号が background 経由で `{type: "reading", index}` として content.js に届く
-4. content.js: 該当段落をハイライトし `scrollIntoView({block: "center"})`
+4. content.js: 該当段落をハイライトする。段落が画面の中心より下に来たとき（または上に見切れているとき）だけ `scrollIntoView({block: "center"})`
    - 音声ができるのを待つ間は、▶ を押した時点（または再生中に先読みが間に合わず `{type: "waiting"}` が届いた時点）からの経過秒数を表示し、`reading` で消す
    - offscreen の `reasons` に `BLOBS` も指定する。`AUDIO_PLAYBACK` だけだと無音が 30 秒続いたときに Chrome が閉じ、モデルの読み込みが長いエンジンで読み上げが始まらない
 5. 全段落終了 → background が `{type: "episodeEnd"}` を送る → content.js が `findNextEpisodeUrl` の URL へ `location.href` で遷移

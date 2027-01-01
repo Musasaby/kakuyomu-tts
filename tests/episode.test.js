@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   extractParagraphs,
   findEpisodeBody,
+  findIndexAt,
   findNextEpisodeUrl,
   findStartIndex,
+  findVisibleArea,
   findWork,
+  needsScroll,
 } from '../src/episode.js';
 
 const HTML = readFileSync(new URL('./fixtures/episode.html', import.meta.url), 'utf8');
@@ -49,23 +52,94 @@ describe('extractParagraphs', () => {
   });
 });
 
-describe('findStartIndex', () => {
-  const para = (bottom) => ({ el: { getBoundingClientRect: () => ({ bottom }) } });
+describe('findVisibleArea', () => {
+  const areaWithHeader = (bottom) => {
+    const doc = load('<div id="worksEpisodesEpisodeHeader"></div>');
+    doc.querySelector('div').getBoundingClientRect = () => ({ top: bottom - 50, bottom });
+    return findVisibleArea(doc);
+  };
 
-  it('画面上端より下に下端がある最初の段落', () => {
-    expect(findStartIndex([para(-50), para(-1), para(30), para(200)])).toBe(2);
+  it('固定ヘッダーの下から画面の下端まで', () => {
+    expect(areaWithHeader(50)).toEqual({ top: 50, bottom: 768 });
   });
-  it('下端がちょうど 0 の段落は画面外とみなす', () => {
-    expect(findStartIndex([para(0), para(10)])).toBe(1);
+  it('ヘッダーが画面の外にあるか、無ければ画面の上端から', () => {
+    expect(areaWithHeader(-10).top).toBe(0);
+    expect(findVisibleArea(load()).top).toBe(0);
+  });
+});
+
+describe('findStartIndex', () => {
+  const start = (boxes) =>
+    findStartIndex(
+      boxes.map(([top, bottom]) => ({ el: { getBoundingClientRect: () => ({ top, bottom }) } })),
+      { top: 50, bottom: 800 },
+    );
+
+  it('上が見切れた段落は飛ばし、全体が見えている一番上の段落', () => {
+    expect(start([[-100, 0], [0, 100], [100, 200], [200, 300]])).toBe(2);
+  });
+  it('表示範囲の端にちょうど収まる段落は、全体が見えているとみなす', () => {
+    expect(start([[0, 50], [50, 800], [800, 900]])).toBe(1);
+  });
+  it('全体が見えている段落が無ければ、一部が見えている一番上の段落', () => {
+    expect(start([[-100, 50], [50, 900], [900, 1000]])).toBe(1);
+    expect(start([[-100, 700], [700, 900]])).toBe(0);
   });
   it('全段落が画面より上なら最後の段落', () => {
-    expect(findStartIndex([para(-300), para(-100)])).toBe(1);
+    expect(start([[-300, -200], [-200, -100]])).toBe(1);
   });
-  it('全段落が画面内・下なら 0', () => {
-    expect(findStartIndex([para(500), para(900)])).toBe(0);
+  it('全段落が画面より下なら最初の段落', () => {
+    expect(start([[900, 1000], [1000, 1100]])).toBe(0);
   });
   it('段落が無ければ 0', () => {
-    expect(findStartIndex([])).toBe(0);
+    expect(start([])).toBe(0);
+  });
+});
+
+describe('findIndexAt', () => {
+  const at = (y, boxes = [[-100, 40], [100, 200], [260, 300]]) =>
+    findIndexAt(
+      boxes.map(([top, bottom]) => ({ el: { getBoundingClientRect: () => ({ top, bottom }) } })),
+      y,
+      { top: 50, bottom: 800 },
+    );
+
+  it('その高さにある段落', () => {
+    expect(at(150)).toBe(1);
+    expect(at(260)).toBe(2);
+  });
+  it('段落の間では近い方の段落', () => {
+    expect(at(220)).toBe(1);
+    expect(at(240)).toBe(2);
+  });
+  it('ヘッダーに隠れた段落は選ばない', () => {
+    expect(at(55)).toBe(1);
+  });
+  it('本文の上下に外れていれば null', () => {
+    expect(at(310)).toBe(2);
+    expect(at(330)).toBeNull();
+    expect(at(60, [[100, 200]])).toBeNull();
+  });
+  it('段落が無ければ null', () => {
+    expect(at(100, [])).toBeNull();
+  });
+});
+
+describe('needsScroll', () => {
+  const needs = (top, bottom) =>
+    needsScroll({ getBoundingClientRect: () => ({ top, bottom }) }, { top: 50, bottom: 800 });
+
+  it('段落が画面の中心か、それより上にある間はスクロールしない', () => {
+    expect(needs(50, 100)).toBe(false);
+    expect(needs(350, 450)).toBe(false);
+  });
+  it('段落が画面の中心より下に来たらスクロールする', () => {
+    expect(needs(352, 452)).toBe(true);
+    expect(needs(900, 1000)).toBe(true);
+  });
+  it('段落が上に見切れていたらスクロールする', () => {
+    expect(needs(40, 90)).toBe(true);
+    expect(needs(-200, -100)).toBe(true);
   });
 });
 
