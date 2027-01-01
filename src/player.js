@@ -1,18 +1,17 @@
 // 読み上げ単位を「合成 → 再生」の順に処理する。再生中に続きの単位を先に合成しておく。
 // 合成・再生の手段は注入する（音声エンジン用と chrome.tts 用で共通に使う）。
-import { MAX_CHARS } from './text.js';
+import { PrefetchMeter } from './prefetch.js';
 
 export const PLAYBACK_FAILED = '音声を再生できませんでした';
 
-// 先読みしておく文字数。次の 1 つだけだと、それが短い文のときに、その次の長い文の合成が間に合わない
-const PREFETCH_CHARS = MAX_CHARS;
-
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const defaultNow = () => performance.now();
 
 export class Player {
-  constructor({ synthesize, play, stopAudio, onWaiting, onReading, onEnded, onError, sleep = defaultSleep }) {
-    Object.assign(this, { synthesize, play, stopAudio, onWaiting, onReading, onEnded, onError, sleep });
+  constructor({ synthesize, play, stopAudio, onWaiting, onReading, onEnded, onError, sleep = defaultSleep, now = defaultNow }) {
+    Object.assign(this, { synthesize, play, stopAudio, onWaiting, onReading, onEnded, onError, sleep, now });
     this.session = 0;
+    this.meter = new PrefetchMeter(); // 次の話でも実測を引き継ぐ
   }
 
   // paragraphPauseMs: 段落が変わるところで空ける無音の長さ（同じ段落を分割した部分の間には空けない）
@@ -30,8 +29,10 @@ export class Player {
     };
     const fill = (queue) => {
       if (!isCurrent() || this.prefetchStale || queue.discarded || queue.busy || queue.nextIndex >= units.length) return;
-      if (queue.items.reduce((sum, { chars }) => sum + chars, 0) >= PREFETCH_CHARS) return;
-      const { text } = units[queue.nextIndex++];
+      if (queue.items.reduce((sum, { chars }) => sum + chars, 0) >= this.meter.chars) return;
+      const unitIndex = queue.nextIndex++;
+      const { text } = units[unitIndex];
+      const startedAt = this.now();
       const item = { audio: this.synthesize(text), chars: text.length, settled: false };
       queue.items.push(item);
       queue.busy = true;
@@ -39,6 +40,8 @@ export class Player {
         () => {
           item.settled = true;
           queue.busy = false;
+          // 最初の合成はモデルの読み込みを含むことがあるので、実測に入れない
+          if (unitIndex > 0) this.meter.recordSynthesis(text.length, this.now() - startedAt);
           fill(queue);
         },
         () => {
@@ -68,6 +71,7 @@ export class Player {
       queue.items.shift();
       fill(queue);
       this.onReading(units[i].index);
+      const playStartedAt = this.now();
       try {
         await this.play(audio);
       } catch (error) {
@@ -75,6 +79,7 @@ export class Player {
         return;
       }
       if (!isCurrent()) return;
+      this.meter.recordPlayback(units[i].text.length, this.now() - playStartedAt);
       const paragraphEnds = i + 1 < units.length && units[i + 1].index !== units[i].index;
       if (paragraphEnds && this.paragraphPauseMs > 0) {
         await this.sleep(this.paragraphPauseMs);

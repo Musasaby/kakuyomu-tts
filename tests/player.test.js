@@ -223,6 +223,7 @@ describe('Player', () => {
     const played = [];
     const jobs = new Map();
     let finishCurrent = null;
+    let clock = 0;
     const onWaiting = vi.fn();
     const onError = vi.fn();
     const player = new Player({
@@ -241,9 +242,12 @@ describe('Player', () => {
       onReading: () => {},
       onEnded: () => {},
       onError,
+      now: () => clock,
     });
     const flush = () => new Promise((resolve) => setTimeout(resolve));
-    const synthesized = async (text) => {
+    // ms: 終わるまでに進める時計
+    const synthesized = async (text, ms = 0) => {
+      clock += ms;
       jobs.get(text).resolve();
       await flush();
     };
@@ -251,7 +255,8 @@ describe('Player', () => {
       jobs.get(text).reject(new Error('合成失敗'));
       await flush();
     };
-    const finish = async () => {
+    const finish = async (ms = 0) => {
+      clock += ms;
       finishCurrent();
       await flush();
     };
@@ -277,16 +282,65 @@ describe('Player', () => {
 
   it('合成は 1 つずつ行い、十分な長さを先読みしたら止める', async () => {
     const h = createManualSynthesis();
-    h.player.start(toUnits(['a', 'b', long('c'), 'd']));
+    const longs = [long('c'), long('d'), long('e')];
+    h.player.start(toUnits(['a', 'b', ...longs, 'f']));
     await h.synthesized('a');
     expect(h.started).toEqual(['a', 'b']);
-    await h.synthesized('b');
-    await h.synthesized(long('c'));
-    expect(h.started).toEqual(['a', 'b', long('c')]);
-    await h.finish(); // b の再生中は、まだ c が先にある
-    expect(h.started).not.toContain('d');
-    await h.finish();
-    expect(h.started).toContain('d');
+    for (const text of ['b', ...longs]) await h.synthesized(text);
+    expect(h.started).toEqual(['a', 'b', ...longs]);
+    for (let i = 0; i < 4; i++) await h.finish();
+    expect(h.started).toContain('f'); // 読み進めて先読みが減ったら再開する
+  });
+
+  // 合成と再生を実際と同じように並行して進める。再生は 1 文字 150ms、合成は 1 回 baseMs + 1 文字 charMs
+  async function simulate(texts, { baseMs = 0, charMs, firstMs = 0 }) {
+    vi.useFakeTimers();
+    try {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      let calls = 0;
+      let synthesized = 0;
+      let played = 0;
+      let maxAhead = 0;
+      const waits = []; // 待ちが出た単位の番号
+      const player = new Player({
+        synthesize: async (text) => {
+          await wait(baseMs + charMs * text.length + (calls++ === 0 ? firstMs : 0));
+          synthesized += text.length;
+          return text;
+        },
+        play: async (text) => {
+          await wait(150 * text.length);
+          played += text.length;
+          maxAhead = Math.max(maxAhead, synthesized - played);
+        },
+        stopAudio: () => {},
+        onWaiting: () => waits.push(player.readCount ?? 0),
+        onReading: () => (player.readCount = (player.readCount ?? 0) + 1),
+        onEnded: () => {},
+        onError: () => {},
+      });
+      const done = player.start(toUnits(texts));
+      await vi.runAllTimersAsync();
+      await done;
+      return { waits, maxAhead };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('合成が遅いエンジンほど多く先読みする（最初の合成のモデルの読み込みには影響されない）', async () => {
+    const texts = Array(30).fill(long('a'));
+    const fast = await simulate(texts, { charMs: 5, firstMs: 300_000 });
+    const slow = await simulate(texts, { charMs: 90, firstMs: 300_000 });
+    expect(fast.maxAhead).toBeLessThan(slow.maxAhead);
+    expect(slow.waits).toEqual([0]);
+  });
+
+  it('短いセリフが続いた後の長い文でも待たせない', async () => {
+    // 短い文でも 1 回に 1.5 秒かかるエンジン
+    const block = [long('a'), long('b'), long('c'), ...Array(16).fill('はい。'), long('d')];
+    const { waits } = await simulate([...block, ...block, ...block], { baseMs: 1_500, charMs: 30 });
+    expect(waits).toEqual([0]);
   });
 
   it('stop したら続きの先読みをしない', async () => {

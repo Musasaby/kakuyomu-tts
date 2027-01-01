@@ -99,6 +99,7 @@ Chrome 拡張（Manifest V3）、ビルド不要の素の JavaScript（ES module
 | `src/playback-state.js` | 再生状態の遷移を表す純粋関数群（テスト対象） |
 | `src/text.js` | 段落を読み上げ単位に分割（長い段落を文で区切る、記号だけの段落を除く） |
 | `src/player.js` | 読み上げ単位を順に「合成→再生」し、続きの単位を先読みするキュー（合成・再生関数を注入してテスト可能にする） |
+| `src/prefetch.js` | 先読みする文字数を、直近の合成と再生にかかった時間から決める（120〜1200 文字。合成が遅いほど多い。実測が揃うまでは 360 文字） |
 | `src/settings.js` | 設定の既定値、エンジン URL の正規化 |
 | `src/engine.js` | 音声エンジンの種類による違いを吸収する（接続確認、合成、再生速度） |
 | `src/http.js` | 音声エンジンへの通信とエラー（共通） |
@@ -118,7 +119,7 @@ content script はページ読み込み時点で「再生中」かを判定す�
 
 1. ユーザーが ▶ を押す
 2. content.js: 青い印の段落を開始段落としし、それ以降の段落テキスト配列を `{type: "play", paragraphs, startIndex}` として background に送る
-3. background: `chrome.storage.session` に再生中タブを保存し、設定を読み込み、段落を読み上げ単位に分けて offscreen に渡す。offscreen が単位ごとに合成→再生し、再生中に続きの単位を先に合成しておく。先読みは 1 つずつ順に行い、合計が 1 単位の最大文字数（120 文字）に達したら止める（次の 1 つだけだと、それが短い文のときに、その次の長い文の合成が間に合わない）。各単位の再生開始時に段落番号が background 経由で `{type: "reading", index}` として content.js に届く
+3. background: `chrome.storage.session` に再生中タブを保存し、設定を読み込み、段落を読み上げ単位に分けて offscreen に渡す。offscreen が単位ごとに合成→再生し、再生中に続きの単位を先に合成しておく。先読みは 1 つずつ順に行い、合計が `prefetch.js` の決める文字数に達したら止める（次の 1 つだけだと、それが短い文のときに、その次の長い文の合成が間に合わない）。各単位の再生開始時に段落番号が background 経由で `{type: "reading", index}` として content.js に届く
 4. content.js: 該当段落をハイライトする。段落が画面の中心より下に来たとき（または上に見切れているとき）だけ `scrollIntoView({block: "center"})`
    - 音声ができるのを待つ間は、▶ を押した時点（または再生中に先読みが間に合わず `{type: "waiting"}` が届いた時点）からの経過秒数を表示し、`reading` で消す
    - offscreen の `reasons` に `BLOBS` も指定する。`AUDIO_PLAYBACK` だけだと無音が 30 秒続いたときに Chrome が閉じ、モデルの読み込みが長いエンジンで読み上げが始まらない
